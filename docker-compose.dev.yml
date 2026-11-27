@@ -1,0 +1,20 @@
+services:
+  # Dev-only Mongo, published on the host so `pnpm dev` can reach it.
+  # Port 4632 follows the project's range (website 4630, backend 4631).
+  mongo:
+    image: docker.arvancloud.ir/library/mongo:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+    ports:
+      - "127.0.0.1:4632:27017"
+    volumes:
+      - data:/data/db
+    logging:
+      driver: none
+
+volumes:
+  data:
