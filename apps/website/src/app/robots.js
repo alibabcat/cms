@@ -1,12 +1,21 @@
-// Site-wide crawl block. This is the beta deployment and nothing on it should
-// reach a search index.
-//
-// robots.txt only stops well-behaved crawlers from *fetching* pages — a URL
-// linked from somewhere else can still be indexed without ever being crawled.
-// The `noindex` in the root layout's metadata is what actually keeps pages out
-// of results, so the two belong together; dropping either one leaks.
+import { indexingEnabled, SITE_URL } from '@/lib/seo.js'
+
+// Read on each request, so SITE_NOINDEX set at runtime takes effect (a robots.js is
+// otherwise built once, at `next build`).
+export const dynamic = 'force-dynamic'
+
+// Crawling is open except the admin panel, the API and the account and payment
+// flows (those pages also carry their own noindex). A server with SITE_NOINDEX=true
+// blocks everything, together with the root layout's noindex (lib/seo.js).
 export default function robots() {
+  if (!indexingEnabled()) return { rules: { userAgent: '*', disallow: '/' } }
   return {
-    rules: { userAgent: '*', disallow: '/' },
+    rules: {
+      userAgent: '*',
+      allow: '/',
+      disallow: ['/admin', '/api/', '/checkout', '/payment', '/dashboard', '/login'],
+    },
+    sitemap: `${SITE_URL}/sitemap.xml`,
+    host: SITE_URL,
   }
 }

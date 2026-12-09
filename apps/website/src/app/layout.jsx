@@ -5,6 +5,7 @@ import AttributionCapture from '@/components/AttributionCapture.jsx'
 import localFont from 'next/font/local'
 import './globals.css'
 import { getSettings } from '@/lib/server-api'
+import { indexingEnabled } from '@/lib/seo.js'
 
 // Self-hosted rather than next/font/google: the Docker build has no route to
 // fonts.googleapis.com, and fetching it there failed the build. This is the
@@ -32,10 +33,10 @@ export async function generateMetadata() {
     // (e.g. /uploads/x.png). Social crawlers need absolute URLs, so give
     // Next a base to resolve them against.
     metadataBase: new URL(SITE_URL),
-    // Beta: keep every page out of search results. app/robots.js blocks the
-    // crawl; this blocks the indexing of URLs crawlers reach by other means.
-    // Lift both together when the site is ready to be found.
-    robots: { index: false, follow: false },
+    // Indexed, unless this server sets SITE_NOINDEX=true (lib/seo.js), which also
+    // makes app/robots.js block the crawl. Private pages (admin, checkout, payment,
+    // login) set their own noindex.
+    robots: indexingEnabled() ? { index: true, follow: true } : { index: false, follow: false },
     title: {
       default: s.siteTagline ? `${siteName} | ${s.siteTagline}` : FALLBACK_TITLE,
       template: `%s | ${siteName}`,

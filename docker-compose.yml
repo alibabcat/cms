@@ -52,6 +52,10 @@ services:
       ERP_API_URL: ${ERP_API_URL:-}
       # Bearer token the ERP sends to POST /revalidate.
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
+      # "true" keeps this deployment out of search engines (robots.txt and noindex,
+      # see apps/website/src/lib/seo.js). Unset or anything else: indexed. Read at
+      # runtime, so changing it needs a restart, not a rebuild.
+      SITE_NOINDEX: ${SITE_NOINDEX:-}
     volumes:
       # Next data cache with the last course list the ERP answered, so a
       # redeploy while the ERP is down still has it.
