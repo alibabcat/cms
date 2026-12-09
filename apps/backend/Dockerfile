@@ -22,7 +22,10 @@ FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app ./
 COPY . .
-RUN pnpm --filter @kiawosch/backend build
+# pnpm 11 checks the install against the workspace before `run` and, finding the
+# packages the filtered install above left out, tries to reinstall (which aborts
+# without a TTY). Everything this build needs is installed, so skip the check.
+RUN pnpm --config.verify-deps-before-run=false --filter @kiawosch/backend build
 
 FROM base AS runner
 WORKDIR /app

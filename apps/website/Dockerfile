@@ -34,7 +34,10 @@ ENV API_ORIGIN=${API_ORIGIN} \
     NEXT_PUBLIC_USER_PANEL_URL=${NEXT_PUBLIC_USER_PANEL_URL} \
     NEXT_PUBLIC_ENAMAD_URL=${NEXT_PUBLIC_ENAMAD_URL} \
     NEXT_PUBLIC_ZIBAL_TRUST_URL=${NEXT_PUBLIC_ZIBAL_TRUST_URL}
-RUN pnpm --filter @kiawosch/website build
+# pnpm 11 checks the install against the workspace before `run` and, finding the
+# packages the filtered install above left out, tries to reinstall (which aborts
+# without a TTY). Everything this build needs is installed, so skip the check.
+RUN pnpm --config.verify-deps-before-run=false --filter @kiawosch/website build
 
 FROM docker.arvancloud.ir/library/node:22-alpine AS runner
 ENV NODE_ENV=production
