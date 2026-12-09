@@ -304,3 +304,86 @@ model CheckoutError {
 
   @@index([createdAt])
 }
+
+// «الان وقتشه»: the people a course is taught by, managed in /admin/instructors and
+// shown on the course page and at /instructors/<slug>. A TEACHER is one of the
+// instructors a student picks between (card, «انتخاب این مدرس», compare); a MENTOR
+// supervises the course (استاد کیاوش) and is shown apart, never as a choice.
+// Capacity is not kept here: registration and seats stay with the ERP.
+model Instructor {
+  id                 Int      @id @default(autoincrement())
+  slug               String   @unique
+  type               String   @default("TEACHER") // "TEACHER" or "MENTOR"
+  name               String
+  title              String   @default("")
+  // The card's resume line, at most 100 words (lib/instructors.js).
+  summary            String   @default("")
+  bio                String   @default("")
+  journey            String   @default("") // how they came to Pandolism
+  teachingStyle      String   @default("")
+  marketExperience   String   @default("")
+  teachingExperience String   @default("")
+  // Lists of strings, shown as bullet sections on the profile.
+  styleTraits        Json     @default("[]")
+  education          Json     @default("[]")
+  achievements       Json     @default("[]")
+  portraitUrl        String   @default("")
+  cutoutUrl          String   @default("") // portrait without background, for the picker
+  introVideoUrl      String   @default("")
+  introVideoCover    String   @default("")
+  introVideoCaptions String   @default("") // .vtt
+  // Display text for a TEACHER's class; no seats are counted here.
+  scheduleText       String   @default("")
+  classMode          String   @default("") // "in_person", "online", "hybrid" or ""
+  // ERP product ids of the courses this instructor is shown on.
+  courseIds          Json     @default("[]")
+  metaTitle          String   @default("")
+  metaDescription    String   @default("")
+  ogImage            String   @default("")
+  published          Boolean  @default(false)
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  videos             StudentVideo[]
+}
+
+// A student whose experience is published as a testimonial, managed in /admin/students.
+// The name is shown only when `showName` (the student agreed to it); `consentNote`
+// records where the signed consent is kept and is never sent to the public site.
+model Student {
+  id          Int      @id @default(autoincrement())
+  name        String
+  photoUrl    String   @default("")
+  showName    Boolean  @default(false)
+  courseLabel String   @default("")
+  attendedAt  String   @default("") // free text, e.g. «پاییز ۱۴۰۴»
+  consentNote String   @default("")
+  status      String   @default("DRAFT") // DRAFT, APPROVED, PUBLISHED
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  videos      StudentVideo[]
+}
+
+// One testimonial video. Public only when both it and its student are PUBLISHED; on an
+// instructor's profile only when it is attributed to that instructor.
+model StudentVideo {
+  id           Int         @id @default(autoincrement())
+  studentId    Int
+  instructorId Int?
+  title        String      @default("")
+  description  String      @default("")
+  videoUrl     String
+  coverUrl     String      @default("")
+  durationSec  Int?
+  featured     Boolean     @default(false)
+  sortOrder    Int         @default(0)
+  status       String      @default("DRAFT") // DRAFT, APPROVED, PUBLISHED
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  student      Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  instructor   Instructor? @relation(fields: [instructorId], references: [id], onDelete: SetNull)
+
+  @@index([instructorId])
+  @@index([studentId])
+}

@@ -22,6 +22,8 @@ import serviceRoutes from './routes/service.js'
 import ssoRoutes from './routes/sso.js'
 import otpRoutes from './routes/otp.js'
 import questionnaireRoutes from './routes/questionnaire.js'
+import instructorRoutes from './routes/instructors.js'
+import studentRoutes from './routes/students.js'
 import { syncStaleQuestionnaireLeads } from './services/questionnaire-sync.js'
 import { retryUnsyncedMessages } from './services/contact-sync.js'
 
@@ -65,6 +67,8 @@ app.use('/api/notifications', notificationRoutes)
 app.use('/api/users', userRoutes)
 app.use('/api/events', eventRoutes)
 app.use('/api/questionnaire', questionnaireRoutes)
+app.use('/api/instructors', instructorRoutes)
+app.use('/api/students', studentRoutes)
 // Server-to-server only (the academy portal); see routes/service.js.
 app.use('/api/service', serviceRoutes)
 

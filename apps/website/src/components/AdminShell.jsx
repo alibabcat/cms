@@ -18,6 +18,8 @@ import {
   FiHeadphones,
   FiMessageSquare,
   FiBell,
+  FiAward,
+  FiVideo,
   FiAlertTriangle,
   FiClipboard,
 } from 'react-icons/fi'
@@ -131,6 +133,12 @@ export default function AdminShell({ children }) {
             <NavLink href="/admin/notifications" onClick={() => setMobileOpen(false)}>
               <FiBell /> اطلاعیه‌ها
             </NavLink>
+            <NavLink href="/admin/instructors" onClick={() => setMobileOpen(false)}>
+              <FiAward /> مدرسین
+            </NavLink>
+            <NavLink href="/admin/students" onClick={() => setMobileOpen(false)}>
+              <FiVideo /> دانشجویان
+            </NavLink>
             <NavLink href="/admin/questionnaires" onClick={() => setMobileOpen(false)}>
               <FiClipboard /> پرسشنامه‌ها
             </NavLink>
@@ -193,6 +201,12 @@ export default function AdminShell({ children }) {
         </NavLink>
         <NavLink href="/admin/notifications">
           <FiBell /> اطلاعیه‌ها
+        </NavLink>
+        <NavLink href="/admin/instructors">
+          <FiAward /> مدرسین
+        </NavLink>
+        <NavLink href="/admin/students">
+          <FiVideo /> دانشجویان
         </NavLink>
         <NavLink href="/admin/questionnaires">
           <FiClipboard /> پرسشنامه‌ها

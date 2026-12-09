@@ -34,19 +34,24 @@ export const api = {
   post: (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) }),
   put: (path, body) => request(path, { method: 'PUT', body: JSON.stringify(body) }),
   del: (path) => request(path, { method: 'DELETE' }),
-  upload: async (file) => {
-    const fd = new FormData()
-    fd.append('file', file)
-    const res = await fetch(`${API}/uploads`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: SITE_HEADER,
-      body: fd,
-    })
-    const data = await res.json()
-    if (!res.ok) throw new Error(data.message || 'آپلود ناموفق بود')
-    return data
-  },
+  // Images (5 MB). Videos and .vtt captions go to `uploadMedia`, which checks the file's
+  // contents on the server and takes up to 150 MB.
+  upload: (file) => uploadTo('/uploads', file),
+  uploadMedia: (file) => uploadTo('/uploads/media', file),
+}
+
+async function uploadTo(path, file) {
+  const fd = new FormData()
+  fd.append('file', file)
+  const res = await fetch(`${API}${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: SITE_HEADER,
+    body: fd,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || 'آپلود ناموفق بود')
+  return data
 }
 
 export const toman = (n) => Number(n || 0).toLocaleString('fa-IR')

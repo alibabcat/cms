@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { toman, depositWords } from '@/lib/api.js'
 import CoursePackage from '@/components/CoursePackage.jsx'
 import ConsultButton from '@/components/ConsultButton.jsx'
+import InstructorPicker from '@/components/instructors/InstructorPicker.jsx'
+import Link from 'next/link'
 import {
   FiGift,
   FiAward,
@@ -27,7 +29,7 @@ import {
 } from 'react-icons/fi'
 import Image from 'next/image'
 
-export default function CourseDetailView({ course }) {
+export default function CourseDetailView({ course, teachers = [], mentors = [] }) {
   const [openChapter, setOpenChapter] = useState(0) // Default open first chapter
   const [openFaq, setOpenFaq] = useState(null)
 
@@ -88,6 +90,9 @@ export default function CourseDetailView({ course }) {
           </div>
         </div>
       </section>
+
+      {/* «الان وقتشه»: choose your teacher, when the course has teachers in /admin/instructors. */}
+      {teachers.length > 0 && <InstructorPicker course={course} teachers={teachers} mentors={mentors} />}
 
       {/* 2. Main Responsive Content Grid */}
       <section className="section" style={{ paddingTop: 32 }}>
@@ -231,7 +236,30 @@ export default function CourseDetailView({ course }) {
               </div>
               )}
 
-              {/* Box E: Instructor / Mentor Profile */}
+              {/* Box E: Instructor / Mentor Profile. With a picker above, the teachers and
+                  mentor are already shown there. A course with only a mentor in
+                  /admin/instructors shows that mentor here, linked to their page. */}
+              {teachers.length === 0 && mentors.length > 0 && (
+                <div className="course-section-card">
+                  <h3 className="course-section-title">
+                    <FiAward /> مدرس ناظر دوره
+                  </h3>
+                  {mentors.map((m) => (
+                    <div key={m.id} style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+                      {(m.cutoutUrl || m.portraitUrl) && (
+                        <img src={m.cutoutUrl || m.portraitUrl} alt={m.name} loading="lazy" style={{ width: 80, height: 100, borderRadius: 16, objectFit: 'cover' }} />
+                      )}
+                      <div style={{ flex: 1, minWidth: 220 }}>
+                        <h4 style={{ fontSize: 17, fontWeight: 900, color: 'var(--text)' }}>{m.name}</h4>
+                        {m.title && <p className="muted" style={{ fontSize: 13, marginTop: 2 }}>{m.title}</p>}
+                        {m.summary && <p style={{ fontSize: 13.5, marginTop: 6, lineHeight: 1.8, whiteSpace: 'pre-line' }}>{m.summary}</p>}
+                        <Link href={`/instructors/${m.slug}`} className="btn btn-outline btn-sm" style={{ marginTop: 8 }}>مشاهده پروفایل</Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {teachers.length === 0 && mentors.length === 0 && (
               <div className="course-section-card">
                 <h3 className="course-section-title">
                   <FiAward /> منتور و مدرس دوره
@@ -275,6 +303,8 @@ export default function CourseDetailView({ course }) {
                   </div>
                 </div>
               </div>
+
+              )}
 
               {/* Box F: FAQ Accordion */}
               {details.faqs.length > 0 && (
@@ -428,11 +458,11 @@ export default function CourseDetailView({ course }) {
                   </button>
                 ) : (
                   <a
-                    href={course.buyUrl}
+                    href={teachers.length > 0 ? '#instructors' : course.buyUrl}
                     className="btn btn-gold btn-matte"
                     style={{ width: '100%', justifyContent: 'center', fontSize: 15 }}
                   >
-                    {course.preRegistration ? 'پیش‌ثبت‌نام' : 'خرید'}
+                    {teachers.length > 0 ? 'انتخاب مدرس و ثبت‌نام' : course.preRegistration ? 'پیش‌ثبت‌نام' : 'خرید'}
                   </a>
                 )}
 
@@ -481,6 +511,11 @@ export default function CourseDetailView({ course }) {
             >
               {course.closedLabel}
             </button>
+          ) : teachers.length > 0 ? (
+            // With teachers to choose from, registration starts from the picker.
+            <a href="#instructors" className="btn btn-gold btn-matte btn-sm" style={{ padding: '9px 14px', fontSize: 13, fontWeight: 800 }}>
+              انتخاب مدرس
+            </a>
           ) : (
             <a
               href={course.buyUrl}

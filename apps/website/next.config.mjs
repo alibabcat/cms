@@ -101,6 +101,14 @@ const nextConfig = {
     dangerouslyAllowLocalIP: /^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(ERP_ORIGIN),
   },
 
+  // The /api rewrite below buffers each request body and passes on only the first
+  // 10 MB by default, silently cutting the rest. The admin's instructor and student
+  // videos (POST /api/uploads/media) are larger, so allow the server's own limit,
+  // VIDEO_MAX_BYTES in apps/server/src/routes/uploads.js.
+  experimental: {
+    proxyClientMaxBodySize: 150 * 1024 * 1024,
+  },
+
   async redirects() {
     return [
       { source: '/dashboard', destination: NEXT_PUBLIC_USER_PANEL_URL, permanent: false },

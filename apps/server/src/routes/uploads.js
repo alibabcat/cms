@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import multer from 'multer'
 import path from 'path'
+import fs from 'fs/promises'
 import { fileURLToPath } from 'url'
 import { authRequired, adminOnly } from '../middleware/auth.js'
 
@@ -25,9 +26,62 @@ const upload = multer({
   },
 })
 
+// Instructor intro videos, student testimonials and their captions (.vtt). The type is
+// decided by the extension and then confirmed from the file's first bytes, since the
+// browser's MIME type is whatever the client says. The website's proxy passes at most
+// `proxyClientMaxBodySize` (next.config.mjs), so keep the two limits together.
+export const VIDEO_MAX_BYTES = 150 * 1024 * 1024
+const MEDIA_EXT = ['.mp4', '.webm', '.vtt']
+
+const mediaStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, uploadDir),
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase()
+    cb(null, `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}${ext}`)
+  },
+})
+
+const mediaUpload = multer({
+  storage: mediaStorage,
+  limits: { fileSize: VIDEO_MAX_BYTES },
+  fileFilter: (req, file, cb) => {
+    if (MEDIA_EXT.includes(path.extname(file.originalname).toLowerCase())) cb(null, true)
+    else cb(new Error('فقط ویدئوی mp4 یا webm و زیرنویس vtt مجاز است'))
+  },
+})
+
+/** Whether the first bytes match the extension: mp4 `ftyp` box, WebM EBML header, WEBVTT text. */
+export function mediaMatches(ext, head) {
+  if (ext === '.mp4') return head.length >= 8 && head.toString('latin1', 4, 8) === 'ftyp'
+  if (ext === '.webm') return head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3
+  if (ext === '.vtt') return head.toString('utf8').replace(/^﻿/, '').startsWith('WEBVTT')
+  return false
+}
+
+async function readHead(file, n = 16) {
+  const fh = await fs.open(file, 'r')
+  try {
+    const buf = Buffer.alloc(n)
+    const { bytesRead } = await fh.read(buf, 0, n, 0)
+    return buf.subarray(0, bytesRead)
+  } finally {
+    await fh.close()
+  }
+}
+
 const router = Router()
 router.post('/', authRequired, adminOnly, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ message: 'فایلی ارسال نشد' })
+  res.json({ url: `/uploads/${req.file.filename}` })
+})
+
+router.post('/media', authRequired, adminOnly, mediaUpload.single('file'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ message: 'فایلی ارسال نشد' })
+  const ext = path.extname(req.file.filename).toLowerCase()
+  if (!mediaMatches(ext, await readHead(req.file.path))) {
+    await fs.unlink(req.file.path).catch(() => {})
+    return res.status(400).json({ message: 'محتوای فایل با نوع آن همخوانی ندارد' })
+  }
   res.json({ url: `/uploads/${req.file.filename}` })
 })
 

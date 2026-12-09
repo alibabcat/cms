@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from '@/components/HoverPrefetchLink.jsx'
 import { USER_PANEL_ENTRY } from '@/lib/userPanel.js'
 import { useSearchParams } from 'next/navigation'
+import ChosenInstructorNote from '@/components/instructors/ChosenInstructorNote.jsx'
 import { api, toman, depositWords, announceAuthChange, clearSession } from '@/lib/api.js'
 import { formatEventDate, isClosed, isSoldOutNow, NEWCOMERS_NOTICE } from '@/lib/events.js'
 import {
@@ -551,6 +552,7 @@ export default function CheckoutView({ events = [] }) {
                 ? 'اطلاعات خود را وارد کرده و جهت پرداخت امن به درگاه شاپرکی زیبال منتقل شوید.'
                 : 'اطلاعات خود را وارد کنید تا ثبت‌نام شما انجام شود.'}
             </p>
+            {courseId && <ChosenInstructorNote courseId={courseId} slug={params.get('instructor')} />}
 
             {/* ---- Stage 1: who is buying — the SSO account, its number verified there ---- */}
             {!authChecked ? null : user && phoneProven ? (
