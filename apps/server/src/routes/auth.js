@@ -132,15 +132,14 @@ router.post('/logout', (req, res) => {
  *    the SSO session and lands on that same login, so there is no second sign-in;
  *  - anything that fails along the way: the panel's login page.
  *
- * The ticket returns to PANEL_SIGN_IN, not to the my.kiawosch.com alias: the SSO
- * sends a ticket only back to an address registered there, and this is the panel's
- * own (its OAuth client's post-logout address). The panel ends every sign-in on
- * that origin anyway, so the person sees no difference.
+ * The ticket always returns to PANEL_SIGN_IN, whatever NEXT_PUBLIC_USER_PANEL_URL
+ * says: the SSO sends a ticket only back to an address registered there, and this is
+ * the panel's own (its OAuth client's post-logout address).
  */
 const PANEL_SIGN_IN = 'https://panel.kiawosch.com/login?sso=1'
 
 router.get('/panel', async (req, res) => {
-  const panel = (process.env.NEXT_PUBLIC_USER_PANEL_URL || 'https://my.kiawosch.com').replace(/\/+$/, '')
+  const panel = (process.env.NEXT_PUBLIC_USER_PANEL_URL || 'https://panel.kiawosch.com').replace(/\/+$/, '')
   let user = null
   let via = null
   try {

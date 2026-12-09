@@ -22,7 +22,7 @@ const { SESSION_COOKIE, SSO_ID_TOKEN_COOKIE } = await import('../src/lib/session
 const authRoutes = (await import('../src/routes/auth.js')).default
 
 const realFetch = globalThis.fetch
-const PANEL = 'https://my.kiawosch.com'
+const PANEL = 'https://panel.kiawosch.com'
 
 let users, ticketStatus, requests
 Object.defineProperty(prisma, 'user', {
@@ -89,7 +89,7 @@ test('otp session redirects through a sign-in ticket', async () => {
   assert.equal(loc.host, 'sso.test')
   assert.equal(loc.pathname, '/api/sign-in/ticket')
   assert.equal(loc.searchParams.get('t'), 'tick-1')
-  // The panel's address registered in the SSO, not the my.kiawosch.com alias.
+  // The panel's address registered in the SSO, whatever NEXT_PUBLIC_USER_PANEL_URL says.
   assert.equal(loc.searchParams.get('to'), 'https://panel.kiawosch.com/login?sso=1')
   const asked = requests.find((q) => q.url.endsWith('/api/provisioning/sign-in-tickets'))
   assert.deepEqual(asked.body, { userId: 'sub-1' })

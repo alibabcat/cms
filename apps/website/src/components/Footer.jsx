@@ -57,7 +57,7 @@ export default function Footer() {
               <div className="footer-ecosystem-cards">
                 {/* Logo 1: kiawosch.com */}
                 <a
-                  href="https://my.kiawosch.com/"
+                  href={USER_PANEL_URL}
                   target="_blank"
                   rel="noreferrer"
                   className="footer-ecosystem-card"

@@ -147,7 +147,7 @@ router.get('/logout', async (req, res) => {
  */
 router.get('/signed-out', (req, res) => {
   clearSessionCookies(res)
-  res.redirect(`${process.env.NEXT_PUBLIC_USER_PANEL_URL || 'https://my.kiawosch.com'}/login`)
+  res.redirect(`${process.env.NEXT_PUBLIC_USER_PANEL_URL || 'https://panel.kiawosch.com'}/login`)
 })
 
 export default router

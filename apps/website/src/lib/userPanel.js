@@ -2,7 +2,7 @@
  * The student panel: the academy portal, not a page of this site. Every «پنل کاربری»
  * link points here, and /dashboard redirects here (next.config.mjs).
  */
-export const USER_PANEL_URL = process.env.NEXT_PUBLIC_USER_PANEL_URL || 'https://my.kiawosch.com'
+export const USER_PANEL_URL = process.env.NEXT_PUBLIC_USER_PANEL_URL || 'https://panel.kiawosch.com'
 
 /**
  * The signed-in link to the panel: the server sends an SMS-code (checkout) session on
