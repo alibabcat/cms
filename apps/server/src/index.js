@@ -14,7 +14,6 @@ import statsRoutes from './routes/stats.js'
 import messageRoutes from './routes/messages.js'
 import tokenRoutes from './routes/tokens.js'
 import couponRoutes from './routes/coupons.js'
-import ticketRoutes from './routes/tickets.js'
 import notificationRoutes from './routes/notifications.js'
 import userRoutes from './routes/users.js'
 import eventRoutes from './routes/events.js'
@@ -62,7 +61,10 @@ app.use('/api/stats', statsRoutes)
 app.use('/api/messages', messageRoutes)
 app.use('/api/tokens', tokenRoutes)
 app.use('/api/coupons', couponRoutes)
-app.use('/api/tickets', ticketRoutes)
+// Support tickets are switched off for now: no page offers them (students use the
+// academy panel) and /api/tickets answers 404. routes/tickets.js and the stored
+// tickets are kept; to bring them back, import it and mount it here again, and
+// restore the admin page (apps/website/src/app/admin/(panel)/tickets) and its menu link.
 app.use('/api/notifications', notificationRoutes)
 app.use('/api/users', userRoutes)
 app.use('/api/events', eventRoutes)

@@ -1,7 +1,7 @@
-import AdminTickets from '@/admin/AdminTickets.jsx'
+import { notFound } from 'next/navigation'
 
-export const metadata = { title: 'تیکت‌ها' }
-
+// Support tickets are switched off for now (see apps/server/src/index.js). The admin
+// view is kept in src/admin/AdminTickets.jsx; render it here again to bring it back.
 export default function Page() {
-  return <AdminTickets />
+  notFound()
 }

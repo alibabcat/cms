@@ -15,7 +15,6 @@ import {
   FiLogOut,
   FiMenu,
   FiX,
-  FiHeadphones,
   FiMessageSquare,
   FiBell,
   FiAward,
@@ -124,9 +123,6 @@ export default function AdminShell({ children }) {
             <NavLink href="/admin/checkout-errors" onClick={() => setMobileOpen(false)}>
               <FiAlertTriangle /> خطاهای پرداخت
             </NavLink>
-            <NavLink href="/admin/tickets" onClick={() => setMobileOpen(false)}>
-              <FiHeadphones /> تیکت‌ها
-            </NavLink>
             <NavLink href="/admin/messages" onClick={() => setMobileOpen(false)}>
               <FiMessageSquare /> پیام‌ها
             </NavLink>
@@ -192,9 +188,6 @@ export default function AdminShell({ children }) {
         </NavLink>
         <NavLink href="/admin/checkout-errors">
           <FiAlertTriangle /> خطاهای پرداخت
-        </NavLink>
-        <NavLink href="/admin/tickets">
-          <FiHeadphones /> تیکت‌ها
         </NavLink>
         <NavLink href="/admin/messages">
           <FiMessageSquare /> پیام‌ها
