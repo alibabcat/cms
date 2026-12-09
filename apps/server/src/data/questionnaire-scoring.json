@@ -1,0 +1,14 @@
+{
+  "9": { "correctOption": 3 },
+  "10": { "correctOption": 3 },
+  "11": { "correctOption": 3 },
+  "12": { "correctOption": 2 },
+  "13": { "correctOption": 3 },
+  "14": { "correctOption": 3 },
+  "15": { "salesCap": 10, "salesScores": [0, 3, 7, 10, 10] },
+  "16": { "salesCap": 5, "salesScores": [5, 0, 3, 0, 1] },
+  "17": { "salesCap": 25, "salesScores": [25, 20, 10, 5, 0] },
+  "18": { "salesCap": 25, "salesScores": [25, 20, 10, 0] },
+  "19": { "salesCap": 15, "salesScores": [0, 4, 8, 12, 15] },
+  "20": { "salesCap": 20, "salesScores": [5, 8, 20, 20, 15, 0] }
+}

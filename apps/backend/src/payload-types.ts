@@ -134,7 +134,7 @@ export interface Config {
     'payload-migrations': PayloadMigrationsSelect<false> | PayloadMigrationsSelect<true>;
   };
   db: {
-    defaultIDType: string;
+    defaultIDType: number;
   };
   fallbackLocale: ('false' | 'none' | 'null') | false | null | ('en' | 'fa') | ('en' | 'fa')[];
   globals: {
@@ -200,18 +200,20 @@ export interface UserAuthOperations {
  * via the `definition` "users".
  */
 export interface User {
-  id: string;
+  id: number;
   name?: string | null;
   updatedAt: string;
   createdAt: string;
   enableAPIKey?: boolean | null;
   apiKey?: string | null;
   apiKeyIndex?: string | null;
+  hasAPIKey?: boolean | null;
   email: string;
   resetPasswordToken?: string | null;
   resetPasswordExpiration?: string | null;
   salt?: string | null;
   hash?: string | null;
+  resetPasswordRequestedAt?: string | null;
   loginAttempts?: number | null;
   lockUntil?: string | null;
   sessions?:
@@ -229,7 +231,7 @@ export interface User {
  * via the `definition` "media".
  */
 export interface Media {
-  id: string;
+  id: number;
   alt: string;
   updatedAt: string;
   createdAt: string;
@@ -248,7 +250,7 @@ export interface Media {
  * via the `definition` "blog-media".
  */
 export interface BlogMedia {
-  id: string;
+  id: number;
   alt: string;
   caption?: string | null;
   updatedAt: string;
@@ -268,7 +270,7 @@ export interface BlogMedia {
  * via the `definition` "icons".
  */
 export interface Icon {
-  id: string;
+  id: number;
   name: string;
   /**
    * Stable, locale-independent identifier (e.g. "xauusd").
@@ -283,14 +285,14 @@ export interface Icon {
  * via the `definition` "market-symbols".
  */
 export interface MarketSymbol {
-  id: string;
+  id: number;
   /**
    * URL-friendly identifier (ASCII, e.g. "gold-analysis"). Auto-generated from the title if left blank.
    */
   slug?: string | null;
   ticker: string;
   name: string;
-  icon: string | Icon;
+  icon: number | Icon;
   price: string;
   change: string;
   isPositive?: boolean | null;
@@ -312,7 +314,7 @@ export interface MarketSymbol {
  * via the `definition` "signal-packages".
  */
 export interface SignalPackage {
-  id: string;
+  id: number;
   /**
    * URL-friendly identifier (ASCII, e.g. "gold-analysis"). Auto-generated from the title if left blank.
    */
@@ -338,7 +340,7 @@ export interface SignalPackage {
  * via the `definition` "psychology-courses".
  */
 export interface PsychologyCourse {
-  id: string;
+  id: number;
   /**
    * URL-friendly identifier (ASCII, e.g. "gold-analysis"). Auto-generated from the title if left blank.
    */
@@ -346,7 +348,7 @@ export interface PsychologyCourse {
   title: string;
   price: string;
   type: 'Public' | 'Private' | 'Hybrid';
-  image: string | Media;
+  image: number | Media;
   duration: string;
   sessionCount: number;
   startDate?: string | null;
@@ -387,7 +389,7 @@ export interface PsychologyCourse {
  * via the `definition` "courses".
  */
 export interface Course {
-  id: string;
+  id: number;
   /**
    * URL-friendly identifier (ASCII, e.g. "gold-analysis"). Auto-generated from the title if left blank.
    */
@@ -399,7 +401,7 @@ export interface Course {
   price: string;
   basePrice: number;
   priceRangeLabel?: string | null;
-  image: string | Media;
+  image: number | Media;
   category: 'management' | 'programming' | 'language';
   syllabus?:
     | {
@@ -430,7 +432,7 @@ export interface Course {
  * via the `definition` "team-members".
  */
 export interface TeamMember {
-  id: string;
+  id: number;
   /**
    * URL-friendly identifier (ASCII, e.g. "gold-analysis"). Auto-generated from the title if left blank.
    */
@@ -438,7 +440,7 @@ export interface TeamMember {
   memberId: number;
   name: string;
   role: string;
-  image: string | Media;
+  image: number | Media;
   bio: string;
   fullBio: string;
   specialties?:
@@ -455,31 +457,31 @@ export interface TeamMember {
  * via the `definition` "blog-posts".
  */
 export interface BlogPost {
-  id: string;
+  id: number;
   /**
    * URL-friendly identifier (ASCII, e.g. "gold-analysis"). Auto-generated from the title if left blank.
    */
   slug?: string | null;
   title: string;
   excerpt: string;
-  image: string | BlogMedia;
+  image: number | BlogMedia;
   /**
    * Additional images for this post.
    */
-  gallery?: (string | BlogMedia)[] | null;
+  gallery?: (number | BlogMedia)[] | null;
   date?: string | null;
   time?: string | null;
   /**
    * The user account credited as this post’s author (reference only).
    */
-  authorUser?: (string | null) | User;
+  authorUser?: (number | null) | User;
   /**
    * Display name shown on the site. Leave blank to use the author account name.
    */
   author?: string | null;
   authorRole?: string | null;
-  authorImage?: (string | null) | BlogMedia;
-  category: string | BlogCategory;
+  authorImage?: (number | null) | BlogMedia;
+  category: number | BlogCategory;
   relatedSymbol?: string | null;
   content: {
     root: {
@@ -504,7 +506,7 @@ export interface BlogPost {
  * via the `definition` "blog-categories".
  */
 export interface BlogCategory {
-  id: string;
+  id: number;
   name: string;
   /**
    * Stable, locale-independent identifier (e.g. "technical-analysis").
@@ -518,7 +520,7 @@ export interface BlogCategory {
  * via the `definition` "signal-history".
  */
 export interface SignalHistory {
-  id: string;
+  id: number;
   symbol: string;
   type: 'BUY' | 'SELL';
   entryPrice: string;
@@ -535,7 +537,7 @@ export interface SignalHistory {
  * via the `definition` "discounts".
  */
 export interface Discount {
-  id: string;
+  id: number;
   /**
    * Coupon code customers enter at checkout. Leave matching an automatic rule blank if not code-based.
    */
@@ -576,8 +578,8 @@ export interface Discount {
  * via the `definition` "addresses".
  */
 export interface Address {
-  id: string;
-  customer?: (string | null) | User;
+  id: number;
+  customer?: (number | null) | User;
   title?: string | null;
   firstName?: string | null;
   lastName?: string | null;
@@ -637,13 +639,13 @@ export interface Address {
  * via the `definition` "variants".
  */
 export interface Variant {
-  id: string;
+  id: number;
   /**
    * Used for administrative purposes, not shown to customers. This is populated by default.
    */
   title?: string | null;
-  product: string | Product;
-  options: (string | VariantOption)[];
+  product: number | Product;
+  options: (number | VariantOption)[];
   inventory?: number | null;
   priceInUSDEnabled?: boolean | null;
   priceInUSD?: number | null;
@@ -657,12 +659,12 @@ export interface Variant {
  * via the `definition` "products".
  */
 export interface Product {
-  id: string;
+  id: number;
   inventory?: number | null;
   enableVariants?: boolean | null;
-  variantTypes?: (string | VariantType)[] | null;
+  variantTypes?: (number | VariantType)[] | null;
   variants?: {
-    docs?: (string | Variant)[];
+    docs?: (number | Variant)[];
     hasNextPage?: boolean;
     totalDocs?: number;
   };
@@ -678,11 +680,11 @@ export interface Product {
  * via the `definition` "variantTypes".
  */
 export interface VariantType {
-  id: string;
+  id: number;
   label: string;
   name: string;
   options?: {
-    docs?: (string | VariantOption)[];
+    docs?: (number | VariantOption)[];
     hasNextPage?: boolean;
     totalDocs?: number;
   };
@@ -695,9 +697,9 @@ export interface VariantType {
  * via the `definition` "variantOptions".
  */
 export interface VariantOption {
-  id: string;
+  id: number;
   _variantOptions_options_order?: string | null;
-  variantType: string | VariantType;
+  variantType: number | VariantType;
   label: string;
   /**
    * should be defaulted or dynamic based on label
@@ -712,17 +714,17 @@ export interface VariantOption {
  * via the `definition` "carts".
  */
 export interface Cart {
-  id: string;
+  id: number;
   items?:
     | {
-        product?: (string | null) | Product;
-        variant?: (string | null) | Variant;
+        product?: (number | null) | Product;
+        variant?: (number | null) | Variant;
         quantity: number;
         id?: string | null;
       }[]
     | null;
   secret?: string | null;
-  customer?: (string | null) | User;
+  customer?: (number | null) | User;
   purchasedAt?: string | null;
   status?: ('active' | 'purchased' | 'abandoned') | null;
   subtotal?: number | null;
@@ -735,11 +737,11 @@ export interface Cart {
  * via the `definition` "orders".
  */
 export interface Order {
-  id: string;
+  id: number;
   items?:
     | {
-        product?: (string | null) | Product;
-        variant?: (string | null) | Variant;
+        product?: (number | null) | Product;
+        variant?: (number | null) | Variant;
         quantity: number;
         id?: string | null;
       }[]
@@ -757,9 +759,9 @@ export interface Order {
     country?: string | null;
     phone?: string | null;
   };
-  customer?: (string | null) | User;
+  customer?: (number | null) | User;
   customerEmail?: string | null;
-  transactions?: (string | Transaction)[] | null;
+  transactions?: (number | Transaction)[] | null;
   status?: OrderStatus;
   amount?: number | null;
   currency?: 'USD' | null;
@@ -771,11 +773,11 @@ export interface Order {
  * via the `definition` "transactions".
  */
 export interface Transaction {
-  id: string;
+  id: number;
   items?:
     | {
-        product?: (string | null) | Product;
-        variant?: (string | null) | Variant;
+        product?: (number | null) | Product;
+        variant?: (number | null) | Variant;
         quantity: number;
         id?: string | null;
       }[]
@@ -793,11 +795,11 @@ export interface Transaction {
     country?: string | null;
     phone?: string | null;
   };
-  status: 'pending' | 'succeeded' | 'failed' | 'cancelled' | 'expired' | 'refunded';
-  customer?: (string | null) | User;
+  status: 'pending' | 'processing' | 'succeeded' | 'failed' | 'cancelled' | 'expired' | 'refunded';
+  customer?: (number | null) | User;
   customerEmail?: string | null;
-  order?: (string | null) | Order;
-  cart?: (string | null) | Cart;
+  order?: (number | null) | Order;
+  cart?: (number | null) | Cart;
   amount?: number | null;
   currency?: 'USD' | null;
   updatedAt: string;
@@ -808,7 +810,7 @@ export interface Transaction {
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
-  id: string;
+  id: number;
   key: string;
   data:
     | {
@@ -825,96 +827,96 @@ export interface PayloadKv {
  * via the `definition` "payload-locked-documents".
  */
 export interface PayloadLockedDocument {
-  id: string;
+  id: number;
   document?:
     | ({
         relationTo: 'users';
-        value: string | User;
+        value: number | User;
       } | null)
     | ({
         relationTo: 'media';
-        value: string | Media;
+        value: number | Media;
       } | null)
     | ({
         relationTo: 'blog-media';
-        value: string | BlogMedia;
+        value: number | BlogMedia;
       } | null)
     | ({
         relationTo: 'icons';
-        value: string | Icon;
+        value: number | Icon;
       } | null)
     | ({
         relationTo: 'market-symbols';
-        value: string | MarketSymbol;
+        value: number | MarketSymbol;
       } | null)
     | ({
         relationTo: 'signal-packages';
-        value: string | SignalPackage;
+        value: number | SignalPackage;
       } | null)
     | ({
         relationTo: 'psychology-courses';
-        value: string | PsychologyCourse;
+        value: number | PsychologyCourse;
       } | null)
     | ({
         relationTo: 'courses';
-        value: string | Course;
+        value: number | Course;
       } | null)
     | ({
         relationTo: 'team-members';
-        value: string | TeamMember;
+        value: number | TeamMember;
       } | null)
     | ({
         relationTo: 'blog-posts';
-        value: string | BlogPost;
+        value: number | BlogPost;
       } | null)
     | ({
         relationTo: 'blog-categories';
-        value: string | BlogCategory;
+        value: number | BlogCategory;
       } | null)
     | ({
         relationTo: 'signal-history';
-        value: string | SignalHistory;
+        value: number | SignalHistory;
       } | null)
     | ({
         relationTo: 'discounts';
-        value: string | Discount;
+        value: number | Discount;
       } | null)
     | ({
         relationTo: 'addresses';
-        value: string | Address;
+        value: number | Address;
       } | null)
     | ({
         relationTo: 'variants';
-        value: string | Variant;
+        value: number | Variant;
       } | null)
     | ({
         relationTo: 'variantTypes';
-        value: string | VariantType;
+        value: number | VariantType;
       } | null)
     | ({
         relationTo: 'variantOptions';
-        value: string | VariantOption;
+        value: number | VariantOption;
       } | null)
     | ({
         relationTo: 'products';
-        value: string | Product;
+        value: number | Product;
       } | null)
     | ({
         relationTo: 'carts';
-        value: string | Cart;
+        value: number | Cart;
       } | null)
     | ({
         relationTo: 'orders';
-        value: string | Order;
+        value: number | Order;
       } | null)
     | ({
         relationTo: 'transactions';
-        value: string | Transaction;
+        value: number | Transaction;
       } | null);
   globalSlug?: string | null;
   user: {
     relationTo: 'users';
-    value: string | User;
+    value: number | User;
   };
   updatedAt: string;
   createdAt: string;
@@ -924,10 +926,10 @@ export interface PayloadLockedDocument {
  * via the `definition` "payload-preferences".
  */
 export interface PayloadPreference {
-  id: string;
+  id: number;
   user: {
     relationTo: 'users';
-    value: string | User;
+    value: number | User;
   };
   key?: string | null;
   value?:
@@ -947,7 +949,7 @@ export interface PayloadPreference {
  * via the `definition` "payload-migrations".
  */
 export interface PayloadMigration {
-  id: string;
+  id: number;
   name?: string | null;
   batch?: number | null;
   updatedAt: string;
@@ -964,11 +966,13 @@ export interface UsersSelect<T extends boolean = true> {
   enableAPIKey?: T;
   apiKey?: T;
   apiKeyIndex?: T;
+  hasAPIKey?: T;
   email?: T;
   resetPasswordToken?: T;
   resetPasswordExpiration?: T;
   salt?: T;
   hash?: T;
+  resetPasswordRequestedAt?: T;
   loginAttempts?: T;
   lockUntil?: T;
   sessions?:
@@ -1465,7 +1469,7 @@ export interface PayloadMigrationsSelect<T extends boolean = true> {
  * via the `definition` "institute".
  */
 export interface Institute {
-  id: string;
+  id: number;
   name: string;
   fullName: string;
   description: string;
@@ -1492,12 +1496,12 @@ export interface Institute {
  * via the `definition` "navigation".
  */
 export interface Navigation {
-  id: string;
+  id: number;
   items?:
     | {
         label: string;
         id: string;
-        image?: (string | null) | Media;
+        image?: (number | null) | Media;
         subItems?:
           | {
               label: string;
@@ -1526,7 +1530,7 @@ export interface Navigation {
  * via the `definition` "social".
  */
 export interface Social {
-  id: string;
+  id: number;
   links?:
     | {
         platform:
@@ -1540,7 +1544,7 @@ export interface Social {
           | 'email'
           | 'phone'
           | 'website';
-        icon?: (string | null) | Icon;
+        icon?: (number | null) | Icon;
         label?: string | null;
         url: string;
         id?: string | null;
@@ -1554,7 +1558,7 @@ export interface Social {
  * via the `definition` "about".
  */
 export interface About {
-  id: string;
+  id: number;
   /**
    * Main heading. The highlighted word below is appended in the accent colour.
    */
@@ -1598,7 +1602,7 @@ export interface About {
  * via the `definition` "home-page".
  */
 export interface HomePage {
-  id: string;
+  id: number;
   badge?: string | null;
   title: string;
   titleHighlight?: string | null;

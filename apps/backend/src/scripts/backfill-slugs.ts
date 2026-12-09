@@ -11,13 +11,13 @@
  * Run with:  pnpm --filter backend exec tsx src/scripts/backfill-slugs.ts
  */
 import 'dotenv/config'
-import { getPayload } from 'payload'
+import { getPayload, type CollectionSlug } from 'payload'
 import config from '../payload.config'
 import { slugify } from '../utils/slugify'
 
 type Locale = 'en' | 'fa'
 
-const COLLECTIONS: { slug: string; sourceField: string }[] = [
+const COLLECTIONS: { slug: CollectionSlug; sourceField: string }[] = [
   { slug: 'blog-posts', sourceField: 'title' },
   { slug: 'courses', sourceField: 'title' },
   { slug: 'psychology-courses', sourceField: 'title' },
@@ -29,7 +29,7 @@ const COLLECTIONS: { slug: string; sourceField: string }[] = [
 async function fetchField(
   payload: any,
   collection: string,
-  id: string,
+  id: number | string,
   field: string,
   locale: Locale,
 ): Promise<string> {
@@ -52,7 +52,7 @@ async function uniqueSlug(
   payload: any,
   collection: string,
   base: string,
-  selfId: string,
+  selfId: number | string,
 ): Promise<string> {
   let candidate = base
   let suffix = 1
@@ -88,11 +88,11 @@ async function backfill() {
     const total = docs.length
     console.log(`\n[${collection}] ${total} documents`)
 
-    for (const doc of docs) {
+    for (const doc of docs as Array<{ id: number | string; slug?: unknown }>) {
       const current = typeof doc.slug === 'string' ? doc.slug.trim() : ''
       if (current) continue
 
-      const id = String(doc.id)
+      const id = doc.id
       const en = await fetchField(payload, collection, id, sourceField, 'en')
       const fa = await fetchField(payload, collection, id, sourceField, 'fa')
       const base =

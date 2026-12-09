@@ -86,13 +86,13 @@ type UploadCollection = 'media' | 'blog-media'
 export function createImageUploader(payload: Payload) {
   // Cache is keyed by collection + url so the same image can live in both the
   // general and blog media libraries if needed.
-  const cache = new Map<string, string>()
+  const cache = new Map<string, number>()
 
   return async function getMediaId(
     url: string,
     alt: string,
     collection: UploadCollection = 'media',
-  ): Promise<string> {
+  ): Promise<number> {
     const cacheKey = `${collection}:${url}`
     const cached = cache.get(cacheKey)
     if (cached !== undefined) return cached
@@ -112,7 +112,7 @@ export function createImageUploader(payload: Payload) {
       },
     })
 
-    const id = String(media.id)
+    const id = media.id
     cache.set(cacheKey, id)
     return id
   }

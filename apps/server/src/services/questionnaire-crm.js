@@ -1,0 +1,94 @@
+import { sendLeadToCrm } from './crm.js'
+import { QUESTIONS, TEMPERATURE_LABELS, answerSummary, answerText, questionnaireSnapshot } from '../lib/questionnaire.js'
+
+const keyOf = (id) => String(id)
+const pick = (answers, id) => answerText(QUESTIONS.find((q) => q.id === id) || { options: [], type: 'single' }, answers?.[keyOf(id)])
+
+/**
+ * Shape one questionnaire submission as a Kiawosch CRM lead. The readable
+ * message carries the qualification summary; structured details are also sent
+ * in customValues so sales can filter or report on them inside the CRM.
+ */
+export async function sendQuestionnaireLeadToCrm(submission) {
+  const answers = submission.answers && typeof submission.answers === 'object' ? submission.answers : {}
+  const completed = submission.status === 'COMPLETED'
+  const answeredCount = submission.answeredCount ?? answerSummary(answers).length
+  const temperatureLabel = submission.temperature ? TEMPERATURE_LABELS[submission.temperature] || submission.temperature : ''
+  const statusLabel = completed ? 'تکمیل‌شده' : 'ترک ناقص'
+  const scoreLine = completed
+    ? `امتیاز ترکیبی: ${submission.combinedScore ?? 0} از ۱۰۰${temperatureLabel ? ` — لید ${temperatureLabel}` : ''}`
+    : `امتیاز اولیه از پاسخ‌های ثبت‌شده: ${submission.combinedScore ?? 0} از ۱۰۰ (پرسشنامه ناتمام است)`
+
+  const lines = [
+    `وضعیت پرسشنامه: ${statusLabel} (${answeredCount} از ۲۰)`,
+    scoreLine,
+    `امتیاز آموزشی: ${submission.educationScore ?? 0} از ۱۰۰ (${submission.correctCount ?? 0} پاسخ صحیح از ۶)`,
+    `امتیاز فروش: ${submission.salesScore ?? 0} از ۱۰۰`,
+  ]
+
+  const goal = pick(answers, 5)
+  const concern = pick(answers, 6)
+  const startTime = pick(answers, 17)
+  const nextInterest = pick(answers, 20)
+  if (goal) lines.push(`هدف: ${goal}`)
+  if (concern) lines.push(`دغدغه: ${concern}`)
+  if (startTime) lines.push(`زمان شروع: ${startTime}`)
+  if (nextInterest) lines.push(`علاقه بعدی: ${nextInterest}`)
+
+  const answerRows = answerSummary(answers)
+  const questionValues = Object.fromEntries(answerRows.map((row) => [`q${row.id}`, row.answer]))
+  const snapshot = questionnaireSnapshot(answers, {
+    correctCount: submission.correctCount,
+    educationScore: submission.educationScore,
+    salesScore: submission.salesScore,
+    combinedScore: submission.combinedScore,
+    temperature: submission.temperature,
+    temperatureLabel,
+  }, submission)
+
+  const rawCustomValues = {
+    form: 'questionnaire',
+    questionnaire_id: submission.id,
+    completion_status: completed ? 'complete' : 'incomplete',
+    answered_count: answeredCount,
+    question_count: 20,
+    education_score: submission.educationScore ?? 0,
+    correct_count: submission.correctCount ?? 0,
+    sales_score: submission.salesScore ?? 0,
+    combined_score: submission.combinedScore ?? 0,
+    lead_temperature: completed ? submission.temperature || '' : 'INCOMPLETE',
+    lead_temperature_label: completed ? temperatureLabel : 'ناتمام',
+    scoring_model: 'education50-sales50',
+    job_status: pick(answers, 1),
+    age_group: pick(answers, 2),
+    market_familiarity: pick(answers, 3),
+    experienced_markets: pick(answers, 4),
+    goal,
+    concern,
+    education_history: pick(answers, 7),
+    obstacle: pick(answers, 8),
+    daily_time: pick(answers, 15),
+    learning_style: pick(answers, 16),
+    start_time: startTime,
+    training_budget_view: pick(answers, 18),
+    teacher_familiarity: pick(answers, 19),
+    post_result_interest: nextInterest,
+    ...questionValues,
+    questionnaire_snapshot: snapshot,
+  }
+  // CRM duplicates merge customValues key-by-key. An empty answer must not erase
+  // a useful value already on the lead from an earlier, more complete submission.
+  const customValues = Object.fromEntries(
+    Object.entries(rawCustomValues).filter(([, value]) => value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && value.length === 0)),
+  )
+
+  return sendLeadToCrm({
+    name: submission.name,
+    phone: submission.phone,
+    email: submission.email,
+    subject: completed ? 'نتیجه کامل پرسشنامه ارزیابی معامله‌گری' : 'پرسشنامه ناتمام ارزیابی معامله‌گری',
+    message: lines.join('\n'),
+    source: 'website',
+    customValues,
+  })
+}

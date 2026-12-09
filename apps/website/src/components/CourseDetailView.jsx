@@ -1,0 +1,498 @@
+'use client'
+
+import { useState } from 'react'
+import { toman, depositWords } from '@/lib/api.js'
+import CoursePackage from '@/components/CoursePackage.jsx'
+import ConsultButton from '@/components/ConsultButton.jsx'
+import {
+  FiGift,
+  FiAward,
+  FiClock,
+  FiCheck,
+  FiCheckCircle,
+  FiBookOpen,
+  FiShield,
+  FiUsers,
+  FiStar,
+  FiCalendar,
+  FiChevronDown,
+  FiChevronUp,
+  FiPlayCircle,
+  FiHelpCircle,
+  FiFileText,
+  FiTarget,
+  FiTrendingUp,
+  FiLock,
+  FiZap,
+} from 'react-icons/fi'
+import Image from 'next/image'
+
+export default function CourseDetailView({ course }) {
+  const [openChapter, setOpenChapter] = useState(0) // Default open first chapter
+  const [openFaq, setOpenFaq] = useState(null)
+
+  const { details } = course
+
+  return (
+    <>
+      {/* 1. Rich Course Hero Section */}
+      <section className="course-detail-hero">
+        <div className="container">
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="badge badge-gold">{course.level || 'سطح تخصصی'}</span>
+            {course.soldOut ? (
+              <span className="badge badge-fail" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <FiLock /> {course.closedLabel}
+              </span>
+            ) : (
+              <span className="badge badge-green" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <FiZap /> ظرفیت محدود
+              </span>
+            )}
+            <span style={{ fontSize: 13, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <FiStar style={{ color: 'var(--gold)' }} fill="var(--gold)" size={14} />
+              <strong style={{ color: 'var(--text)' }}>{details.rating}</strong> ({details.reviewsCount} نظر دانشجو)
+            </span>
+          </div>
+
+          <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 32px)', fontWeight: 900, marginTop: 14, lineHeight: 1.5 }}>
+            {course.title}
+          </h1>
+
+          <p className="muted" style={{ fontSize: 15, maxWidth: 840, marginTop: 10, lineHeight: 1.9 }}>
+            {details.tagline}
+          </p>
+
+          {/* Quick Specifications Pills */}
+          <div className="course-quick-stats">
+            <span className="course-stat-pill">
+              <FiClock style={{ color: 'var(--green)' }} />
+              مدت: <strong>{course.duration || '۳۶ ساعت'}</strong>
+            </span>
+            <span className="course-stat-pill">
+              <FiUsers style={{ color: 'var(--green)' }} />
+              شرکت‌کنندگان: <strong>{details.studentsCount}</strong>
+            </span>
+            {details.certificate && (
+              <span className="course-stat-pill">
+                <FiAward style={{ color: 'var(--green)' }} />
+                <strong>{details.certificate}</strong>
+              </span>
+            )}
+            {details.accessType && (
+              <span className="course-stat-pill">
+                <FiCheckCircle style={{ color: 'var(--green)' }} />
+                <strong>{details.accessType}</strong>
+              </span>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Main Responsive Content Grid */}
+      <section className="section" style={{ paddingTop: 32 }}>
+        <div className="container">
+          <div className="course-layout">
+            
+            {/* MAIN CONTENT COLUMN */}
+            <div className="course-main">
+              
+              {/* Box A: About & Description */}
+              {details.package && (
+                <div className="course-section-card">
+                  <h3 className="course-section-title">
+                    <FiGift /> آنچه در این دوره دریافت می‌کنید
+                  </h3>
+                  <CoursePackage pkg={details.package} />
+                </div>
+              )}
+
+              <div className="course-section-card">
+                <h3 className="course-section-title">
+                  <FiBookOpen /> معرفی و اهداف آموزشی دوره
+                </h3>
+                {/* Plain text from the ERP, one <p> per paragraph: never HTML. */}
+                <div style={{ lineHeight: 2, fontSize: 14.5, color: 'var(--text)', display: 'grid', gap: 12 }}>
+                  {(course.intro.length ? course.intro : [course.description || course.excerpt]).filter(Boolean).map((text, idx) => (
+                    <p key={idx} style={{ whiteSpace: 'pre-line' }}>{text}</p>
+                  ))}
+                </div>
+              </div>
+
+              {/* Box B: Learning Outcomes (دستاوردهای کلیدی) */}
+              {details.outcomes.length > 0 && (
+                <div className="course-section-card">
+                  <h3 className="course-section-title">
+                    <FiTarget /> دستاوردهای شما در پایان این دوره
+                  </h3>
+                  <ul className="course-outcomes">
+                    {details.outcomes.map((item, idx) => (
+                      <li key={idx}>
+                        <FiCheckCircle />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Box C: Interactive Detailed Curriculum Accordion */}
+              <div className="course-section-card">
+                <div className="row-between" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 12, marginBottom: 18 }}>
+                  <h3 className="course-section-title" style={{ borderBottom: 'none', paddingBottom: 0, margin: 0 }}>
+                    <FiFileText /> سرفصل‌ها و مباحث جلسات
+                  </h3>
+                  <span className="muted" style={{ fontSize: 13 }}>
+                    {details.chapters.length} فصل جامع
+                  </span>
+                </div>
+
+                <div>
+                  {details.chapters.map((ch, idx) => {
+                    const isOpen = openChapter === idx
+                    return (
+                      <div key={idx} className="curriculum-chapter">
+                        <div
+                          className="curriculum-header"
+                          onClick={() => setOpenChapter(isOpen ? null : idx)}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
+                            <span className={`curriculum-index${isOpen ? ' is-open' : ''}`}>
+                              {idx + 1}
+                            </span>
+                            <span style={{ color: isOpen ? 'var(--green)' : 'var(--text)' }}>
+                              {ch.title}
+                            </span>
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <span className="muted" style={{ fontSize: 12 }}>{ch.duration}</span>
+                            {isOpen ? <FiChevronUp /> : <FiChevronDown />}
+                          </div>
+                        </div>
+
+                        <div className={`curriculum-body${isOpen ? ' is-open' : ''}`}>
+                          {isOpen && (
+                            <>
+                            {ch.description && (
+                              <p style={{ marginBottom: 14, fontSize: 13.5, lineHeight: 1.9, color: 'var(--muted)' }}>
+                                {ch.description}
+                              </p>
+                            )}
+                            {ch.topics.map((t, tIdx) => (
+                              <div key={tIdx} className="curriculum-topic">
+                                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <FiPlayCircle size={14} style={{ color: 'var(--green)' }} />
+                                  {t}
+                                </span>
+                                <span style={{ fontSize: 11, color: 'var(--green)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                                  <FiCheck size={11} />
+                                  تخصصی
+                                </span>
+                              </div>
+                            ))}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Box D: Target Audience & Prerequisites */}
+              {(details.targetAudience.length > 0 || details.prerequisites.length > 0) && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 18 }}>
+                {details.targetAudience.length > 0 && (
+                <div className="course-section-card">
+                  <h4 style={{ fontSize: 16, fontWeight: 800, marginBottom: 14, color: 'var(--green)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <FiUsers /> مخاطبان دوره
+                  </h4>
+                  <ul className="checklist" style={{ fontSize: 13.5, lineHeight: 1.9 }}>
+                    {details.targetAudience.map((item, idx) => (
+                      <li key={idx}><FiCheck className="li-icon" /> {item}</li>
+                    ))}
+                  </ul>
+                </div>
+                )}
+
+                {details.prerequisites.length > 0 && (
+                <div className="course-section-card">
+                  <h4 style={{ fontSize: 16, fontWeight: 800, marginBottom: 14, color: 'var(--green)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <FiCheckCircle /> پیش‌نیازهای دوره
+                  </h4>
+                  <ul className="checklist" style={{ fontSize: 13.5, lineHeight: 1.9 }}>
+                    {details.prerequisites.map((item, idx) => (
+                      <li key={idx}><FiCheck className="li-icon" /> {item}</li>
+                    ))}
+                  </ul>
+                </div>
+                )}
+              </div>
+              )}
+
+              {/* Box E: Instructor / Mentor Profile */}
+              <div className="course-section-card">
+                <h3 className="course-section-title">
+                  <FiAward /> منتور و مدرس دوره
+                </h3>
+                <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <div
+                    style={{
+                      width: 80,
+                      height: 80,
+                      borderRadius: 18,
+                      overflow: 'hidden',
+                      border: '2px solid color-mix(in srgb, var(--green) 42%, transparent)',
+                      background: 'rgba(255, 255, 255, 0.05)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Image
+                      src={course.mentor?.imageUrl || '/uploads/kiawosch.png'}
+                      unoptimized={String(course.mentor?.imageUrl || '/uploads/kiawosch.png').startsWith('http')}
+                      alt={course.mentor?.name || 'اساتید مجموعه کیاوش'}
+                      width={80}
+                      height={80}
+                      style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6 }}
+                      onError={(e) => {
+                        e.target.style.display = 'none'
+                        e.target.parentElement.innerHTML = '<span style="font-size: 30px; font-weight: 900; color: var(--green); display: grid; place-items: center; height: 100%;">ک</span>'
+                      }}
+                    />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 220 }}>
+                    {/* The course's mentor from the ERP; without one, the institute's own card. */}
+                    <h4 style={{ fontSize: 17, fontWeight: 900, color: 'var(--text)' }}>{course.mentor?.name || 'اساتید مجموعه کیاوش'}</h4>
+                    <p className="muted" style={{ fontSize: 13, marginTop: 2 }}>
+                      {course.mentor ? course.mentor.title : 'تیم مربیان و معامله‌گران منتخب مجموعه آموزشی کیاوش'}
+                    </p>
+                    <p style={{ fontSize: 13.5, marginTop: 6, lineHeight: 1.8, whiteSpace: 'pre-line' }}>
+                      {course.mentor
+                        ? course.mentor.bio
+                        : 'این کارگاه توسط اساتید و مربیان عملی مجموعه کیاوش تدریس می‌شود تا دانشجویان بتوانند در فضایی کاملاً کاربردی با اعداد استاد کیاوش کار کرده و مهارت‌های معامله‌گری را تقویت کنند.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Box F: FAQ Accordion */}
+              {details.faqs.length > 0 && (
+              <div className="course-section-card">
+                <h3 className="course-section-title">
+                  <FiHelpCircle /> سوالات متداول دوره
+                </h3>
+                <div>
+                  {details.faqs.map((faq, idx) => {
+                    const isOpen = openFaq === idx
+                    return (
+                      <div key={idx} className="curriculum-chapter">
+                        <div
+                          className="curriculum-header"
+                          role="button"
+                          tabIndex={0}
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenFaq(isOpen ? null : idx)}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenFaq(isOpen ? null : idx) } }}
+                          style={{ cursor: 'pointer' }}
+                        >
+                          <span style={{ color: isOpen ? 'var(--green)' : 'var(--text)' }}>
+                            {faq.q}
+                          </span>
+                          {isOpen ? <FiChevronUp /> : <FiChevronDown />}
+                        </div>
+                        <div className={`curriculum-body${isOpen ? ' is-open' : ''}`} style={{ color: 'var(--muted)' }}>
+                          {isOpen && faq.a}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+              )}
+
+            </div>
+
+            {/* ASIDE STICKY PURCHASE CARD */}
+            <aside className="course-aside-card">
+              {/* Course Thumbnail Image */}
+              <div
+                style={{
+                  height: 190,
+                  borderRadius: 14,
+                  overflow: 'hidden',
+                  background: 'linear-gradient(135deg, color-mix(in srgb, var(--emerald-light) 18%, var(--card)), color-mix(in srgb, var(--emerald-dark) 18%, var(--card)))',
+                  border: '1px solid var(--border)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  marginBottom: 18,
+                  position: 'relative',
+                }}
+              >
+                {course.image ? (
+                  <Image
+                    src={course.image}
+                    unoptimized={String(course.image).startsWith('http')}
+                    alt={course.title}
+                    fill
+                    sizes="(max-width: 960px) 100vw, 400px"
+                    style={{ objectFit: 'cover' }}
+                  />
+                ) : (
+                  <FiBookOpen size={44} style={{ color: 'var(--green)' }} />
+                )}
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 10,
+                    right: 10,
+                    background: 'rgba(0, 0, 0, 0.75)',
+                    backdropFilter: 'blur(8px)',
+                    padding: '3px 10px',
+                    borderRadius: 99,
+                    fontSize: 11.5,
+                    border: '1px solid rgba(255, 255, 255, 0.2)',
+                    color: '#fff',
+                  }}
+                >
+                  آموزش پیشرفته
+                </span>
+              </div>
+
+              {/* A pre-registration shows its fixed deposit; no plans, no installments. */}
+              {course.preRegistration && !course.soldOut && (
+                <div style={{ marginBottom: 16 }}>
+                  <span className="badge badge-gold">پیش‌ثبت‌نام</span>
+                  <div className="price" style={{ fontSize: 20, marginTop: 8 }}>
+                    <small>بیعانه</small> {depositWords(course.preRegistrationAmount)}
+                  </div>
+                </div>
+              )}
+
+              {/* Deposit price & registration status */}
+              {((!course.preRegistration && course.deposit > 0) || course.soldOut) && (
+                <div className="row-between" style={{ alignItems: 'center', marginBottom: 16 }}>
+                  {!course.preRegistration && course.deposit > 0 && (
+                    <div>
+                      <span className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 2 }}>
+                        بیعانه ثبت‌نام
+                      </span>
+                      <div className="price" style={{ fontSize: 22, fontWeight: 900, color: 'var(--green)' }}>
+                        {toman(course.deposit)} <small>تومان</small>
+                      </div>
+                    </div>
+                  )}
+                  {course.soldOut && (
+                    <span style={{ fontSize: 12, color: 'var(--red)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <FiLock size={12} />
+                      {course.closedLabel}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Checklist specifications */}
+              <ul className="checklist" style={{ fontSize: 13.5, marginBottom: 20 }}>
+                <li>
+                  <FiClock className="li-icon" />
+                  مدت آموزش: <strong>{course.duration || '۳۶ ساعت'}</strong>
+                </li>
+                <li>
+                  <FiAward className="li-icon" />
+                  سطح دوره: <strong>{course.level || 'پیشرفته'}</strong>
+                </li>
+                {details.courseType && (
+                  <li>
+                    <FiUsers className="li-icon" />
+                    نوع برگزاری: <strong>{details.courseType}</strong>
+                  </li>
+                )}
+                {details.accessType && (
+                  <li>
+                    <FiCheck className="li-icon" />
+                    دسترسی: <strong>{details.accessType}</strong>
+                  </li>
+                )}
+              </ul>
+
+              {/* Main Checkout & Consultation Buttons */}
+              <div style={{ display: 'grid', gap: 10 }}>
+                {course.soldOut ? (
+                  <button
+                    type="button"
+                    className="btn btn-gold btn-matte"
+                    disabled
+                    style={{ width: '100%', justifyContent: 'center', fontSize: 15, opacity: 0.55, cursor: 'not-allowed' }}
+                  >
+                    {course.closedLabel}
+                  </button>
+                ) : (
+                  <a
+                    href={course.buyUrl}
+                    className="btn btn-gold btn-matte"
+                    style={{ width: '100%', justifyContent: 'center', fontSize: 15 }}
+                  >
+                    {course.preRegistration ? 'پیش‌ثبت‌نام' : 'خرید'}
+                  </a>
+                )}
+
+                <ConsultButton fullWidth />
+              </div>
+
+              {/* Guarantees and security */}
+              <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid rgba(255, 255, 255, 0.08)', textAlign: 'center' }}>
+                <p className="muted" style={{ fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                  <FiShield style={{ color: 'var(--green)' }} />
+                  پرداخت مستقیم شاپرکی از درگاه رسمی زیبال
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 8 }}>
+                  <img src="/uploads/zibal.svg" alt="زیبال" style={{ height: 16, background: '#fff', borderRadius: 4, padding: '2px 4px' }} />
+                  <img src="/uploads/enamad.svg" alt="اینماد" style={{ height: 16, background: '#fff', borderRadius: 4, padding: '2px 4px' }} />
+                </div>
+              </div>
+            </aside>
+
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Mobile Floating Sticky Purchase CTA Bar */}
+      <div className="mobile-sticky-cta" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ minWidth: 0 }}>
+          {course.deposit > 0 ? (
+            <>
+              <span style={{ fontSize: 11, color: 'var(--muted)', display: 'block' }}>بیعانه ثبت‌نام:</span>
+              <strong style={{ fontSize: 15, color: 'var(--green)', fontWeight: 900 }}>
+                {toman(course.deposit)} <small style={{ fontWeight: 500, color: 'var(--muted)' }}>تومان</small>
+              </strong>
+            </>
+          ) : (
+            <strong style={{ fontSize: 13.5 }}>{course.title}</strong>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+          {course.soldOut ? (
+            <button
+              type="button"
+              className="btn btn-gold btn-matte btn-sm"
+              disabled
+              style={{ padding: '9px 14px', fontSize: 12.5, fontWeight: 800, opacity: 0.55, cursor: 'not-allowed' }}
+            >
+              {course.closedLabel}
+            </button>
+          ) : (
+            <a
+              href={course.buyUrl}
+              className="btn btn-gold btn-matte btn-sm"
+              style={{ padding: '9px 14px', fontSize: 13, fontWeight: 800 }}
+            >
+              {course.preRegistration ? 'پیش‌ثبت‌نام' : 'ثبت نام'}
+            </a>
+          )}
+          <ConsultButton size="sm" />
+        </div>
+      </div>
+    </>
+  )
+}

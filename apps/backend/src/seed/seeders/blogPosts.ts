@@ -5,7 +5,7 @@ import { BLOG_POSTS, BLOG_POSTS_EN } from '../constants'
 
 export async function seedBlogPosts(
   { payload, getMediaId }: SeedContext,
-  categoryIdByFaName: Map<string, string>,
+  categoryIdByFaName: Map<string, number>,
 ): Promise<void> {
   for (let i = 0; i < BLOG_POSTS.length; i++) {
     const faItem = BLOG_POSTS[i]

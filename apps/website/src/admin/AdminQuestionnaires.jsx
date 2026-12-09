@@ -1,0 +1,492 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { api } from '@/lib/api.js'
+import { Input } from '@/components/ui/input'
+import {
+  FiClipboard,
+  FiCheckCircle,
+  FiClock,
+  FiThermometer,
+  FiAlertTriangle,
+  FiSearch,
+  FiInfo,
+  FiX,
+  FiRefreshCw,
+  FiUser,
+  FiCheck,
+} from 'react-icons/fi'
+
+const STATUS = {
+  COMPLETED: { label: 'تکمیل‌شده', cls: 'badge' },
+  IN_PROGRESS: { label: 'در حال پاسخ', cls: 'badge badge-gold' },
+  ABANDONED: { label: 'رهاشده', cls: 'badge badge-fail' },
+}
+
+const TEMPERATURE = {
+  HOT: { label: 'داغ', color: '#ef4444' },
+  WARM: { label: 'گرم', color: '#f59e0b' },
+  LUKEWARM: { label: 'نیمه‌گرم', color: '#eab308' },
+  COLD: { label: 'سرد', color: '#38bdf8' },
+}
+
+const CRM = {
+  PENDING: { label: 'در انتظار ارسال', cls: 'badge badge-gold' },
+  SYNCED: { label: 'ارسال شد', cls: 'badge' },
+  SKIPPED: { label: 'CRM تنظیم نشده', cls: 'badge badge-gold' },
+  FAILED: { label: 'ناموفق', cls: 'badge badge-fail' },
+  INVALID: { label: 'رد شده توسط CRM', cls: 'badge badge-fail' },
+}
+
+const SECTION = {
+  profile: 'پروفایل',
+  education: 'آزمون',
+  sales: 'آمادگی خرید',
+}
+
+const STATUS_FILTERS = [
+  { key: 'all', label: 'همه' },
+  { key: 'COMPLETED', label: 'تکمیل‌شده' },
+  { key: 'IN_PROGRESS', label: 'در حال پاسخ' },
+  { key: 'ABANDONED', label: 'رهاشده' },
+]
+
+const ACCOUNT_FILTERS = [
+  { key: 'all', label: 'همه افراد' },
+  { key: 'user', label: 'کاربران واردشده' },
+  { key: 'guest', label: 'مهمان' },
+]
+
+function faDateTime(value) {
+  if (!value) return '—'
+  return new Date(value).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' })
+}
+
+function fa(n) {
+  return n === null || n === undefined ? '—' : Number(n).toLocaleString('fa-IR')
+}
+
+function TemperatureBadge({ value }) {
+  const t = TEMPERATURE[value]
+  if (!t) return <span className="muted">—</span>
+  return (
+    <span className="badge" style={{ background: `${t.color}22`, color: t.color, borderColor: `${t.color}55`, whiteSpace: 'nowrap' }}>
+      {t.label}
+    </span>
+  )
+}
+
+function Row({ label, value, ltr = false }) {
+  if (value === null || value === undefined || value === '') return null
+  return (
+    <div className="row-between" style={{ gap: 12 }}>
+      <span className="muted">{label}:</span>
+      <strong dir={ltr ? 'ltr' : undefined} style={{ wordBreak: 'break-all', textAlign: 'end' }}>{value}</strong>
+    </div>
+  )
+}
+
+export default function AdminQuestionnaires() {
+  const [rows, setRows] = useState(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [status, setStatus] = useState('all')
+  const [account, setAccount] = useState('all')
+  const [temperature, setTemperature] = useState('all')
+  const [q, setQ] = useState('')
+  const [detail, setDetail] = useState(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [resending, setResending] = useState(null) // a row id, or 'all'
+
+  function load() {
+    return api.get('/questionnaire/admin/all').then(setRows).catch((e) => setError(e.message))
+  }
+
+  useEffect(() => {
+    load()
+    // /admin/questionnaires?open=12 — the users page links straight to a submission.
+    const open = Number(new URLSearchParams(window.location.search).get('open'))
+    if (Number.isInteger(open) && open > 0) openDetail(open)
+  }, [])
+
+  async function openDetail(id) {
+    setDetail({ id })
+    setDetailLoading(true)
+    try {
+      setDetail(await api.get(`/questionnaire/admin/${id}`))
+    } catch (e) {
+      setError(e.message)
+      setDetail(null)
+    }
+    setDetailLoading(false)
+  }
+
+  function replaceRow(updated) {
+    setRows((prev) => prev && prev.map((r) => (r.id === updated.id ? updated : r)))
+    setDetail((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev))
+  }
+
+  async function resend(id) {
+    setResending(id)
+    setNotice('')
+    setError('')
+    try {
+      const res = await api.post(`/questionnaire/admin/${id}/resend`, {})
+      if (res.submission) replaceRow(res.submission)
+      setNotice(res.ok ? `پرسشنامه #${fa(id)} به CRM ارسال شد.` : `ارسال پرسشنامه #${fa(id)} ناموفق بود.`)
+    } catch (e) {
+      setError(e.message)
+    }
+    setResending(null)
+  }
+
+  async function resendFailed() {
+    if (!window.confirm(`${fa(failedCount)} پرسشنامه ناموفق دوباره به CRM ارسال شوند؟`)) return
+    setResending('all')
+    setNotice('')
+    setError('')
+    try {
+      const res = await api.post('/questionnaire/admin/resend-failed', {})
+      setNotice(`ارسال مجدد: ${fa(res.sent)} موفق، ${fa(res.failed)} ناموفق.`)
+      await load()
+    } catch (e) {
+      setError(e.message)
+    }
+    setResending(null)
+  }
+
+  const all = rows || []
+  const failedCount = all.filter((r) => r.crmStatus === 'FAILED' || r.crmStatus === 'INVALID').length
+  const cards = [
+    { label: 'کل پرسشنامه‌ها', value: rows ? fa(all.length) : '—', Icon: FiClipboard },
+    { label: 'تکمیل‌شده', value: rows ? fa(all.filter((r) => r.status === 'COMPLETED').length) : '—', Icon: FiCheckCircle },
+    { label: 'ناتمام یا رهاشده', value: rows ? fa(all.filter((r) => r.status !== 'COMPLETED').length) : '—', Icon: FiClock },
+    { label: 'سرنخ داغ', value: rows ? fa(all.filter((r) => r.status === 'COMPLETED' && r.temperature === 'HOT').length) : '—', Icon: FiThermometer },
+    { label: 'ارسال ناموفق به CRM', value: rows ? fa(failedCount) : '—', Icon: FiAlertTriangle },
+  ]
+
+  const visible = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return all.filter((r) => {
+      if (status !== 'all' && r.status !== status) return false
+      if (account === 'user' && !r.userId) return false
+      if (account === 'guest' && r.userId) return false
+      if (temperature !== 'all' && (r.status !== 'COMPLETED' || r.temperature !== temperature)) return false
+      if (!needle) return true
+      return [r.name, r.phone, r.email, String(r.id)].some((v) => (v || '').toLowerCase().includes(needle))
+    })
+  }, [all, status, account, temperature, q])
+
+  return (
+    <>
+      <h2 style={{ fontSize: 24, fontWeight: 900, marginBottom: 20 }}>پرسشنامه‌ها و آزمون</h2>
+      {error && <div className="alert alert-error">{error}</div>}
+      {notice && <div className="alert alert-ok">{notice}</div>}
+
+      <div className="grid mb-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+        {cards.map(({ label, value, Icon }) => (
+          <div className="card" key={label} style={{ textAlign: 'start' }}>
+            <div className="icon" style={{ marginBlock: '0 14px', marginInline: 0 }}>
+              <Icon size={22} />
+            </div>
+            <div style={{ fontSize: 24, fontWeight: 900, color: 'var(--gold)' }}>{value}</div>
+            <div className="muted" style={{ fontSize: 13.5, marginTop: 4 }}>{label}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="row-between mb-2" style={{ flexWrap: 'wrap', gap: 12 }}>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {STATUS_FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setStatus(f.key)}
+              className={`btn btn-sm ${status === f.key ? 'btn-gold' : 'btn-outline'}`}
+            >
+              {f.label}
+            </button>
+          ))}
+          <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--border)' }} />
+          {ACCOUNT_FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setAccount(f.key)}
+              className={`btn btn-sm ${account === f.key ? 'btn-gold' : 'btn-outline'}`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <select
+            value={temperature}
+            onChange={(e) => setTemperature(e.target.value)}
+            className="btn btn-outline btn-sm"
+            aria-label="فیلتر وضعیت سرنخ"
+          >
+            <option value="all">همه دماها</option>
+            {Object.entries(TEMPERATURE).map(([key, t]) => (
+              <option key={key} value={key}>{t.label}</option>
+            ))}
+          </select>
+          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+            <FiSearch className="muted" />
+            <Input
+              placeholder="جستجوی نام، موبایل، ایمیل یا شماره"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className="min-w-[240px]"
+            />
+          </div>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            disabled={!failedCount || resending !== null}
+            onClick={resendFailed}
+          >
+            <FiRefreshCw /> {resending === 'all' ? 'در حال ارسال...' : `ارسال مجدد ناموفق‌ها (${fa(failedCount)})`}
+          </button>
+        </div>
+      </div>
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>شخص</th>
+              <th>موبایل</th>
+              <th>وضعیت</th>
+              <th>پاسخ آزمون</th>
+              <th>امتیاز آموزشی</th>
+              <th>امتیاز فروش</th>
+              <th>امتیاز کل</th>
+              <th>دمای سرنخ</th>
+              <th>CRM</th>
+              <th>تاریخ</th>
+              <th>جزئیات</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((r) => {
+              const st = STATUS[r.status] || { label: r.status, cls: 'badge' }
+              const crm = CRM[r.crmStatus] || { label: r.crmStatus, cls: 'badge' }
+              return (
+                <tr key={r.id}>
+                  <td>{fa(r.id)}</td>
+                  <td>
+                    {r.name ? <strong>{r.name}</strong> : <span className="muted">بدون نام</span>}
+                    {r.userId ? (
+                      <span className="badge" style={{ marginInlineStart: 6, fontSize: 11, whiteSpace: 'nowrap' }} title="هنگام پرکردن وارد حساب کاربری بوده است">
+                        <FiUser style={{ verticalAlign: -2 }} /> کاربر #{fa(r.userId)}
+                      </span>
+                    ) : (
+                      <span className="badge badge-gold" style={{ marginInlineStart: 6, fontSize: 11 }}>مهمان</span>
+                    )}
+                    {r.email && <div className="muted" dir="ltr" style={{ fontSize: 12, textAlign: 'start' }}>{r.email}</div>}
+                  </td>
+                  <td dir="ltr" style={{ textAlign: 'start' }}>{r.phone || '—'}</td>
+                  <td>
+                    <span className={st.cls} style={{ whiteSpace: 'nowrap' }}>{st.label}</span>
+                    {r.status !== 'COMPLETED' && <div className="muted" style={{ fontSize: 12 }}>{fa(r.progress)}٪</div>}
+                  </td>
+                  <td>{r.correctCount === null ? '—' : `${fa(r.correctCount)} از ۶`}</td>
+                  <td>{fa(r.educationScore)}</td>
+                  <td>{fa(r.salesScore)}</td>
+                  <td><strong>{fa(r.combinedScore)}</strong></td>
+                  <td>{r.status === 'COMPLETED' ? <TemperatureBadge value={r.temperature} /> : <span className="muted">ناتمام</span>}</td>
+                  <td>
+                    <span className={crm.cls} style={{ whiteSpace: 'nowrap' }} title={r.crmError || ''}>{crm.label}</span>
+                    {r.crmStatus !== 'SYNCED' && r.phone && (
+                      <button
+                        type="button"
+                        className="btn-icon"
+                        style={{ width: 28, height: 28, fontSize: 13, borderRadius: 8, marginInlineStart: 6 }}
+                        title="ارسال مجدد به CRM"
+                        aria-label="ارسال مجدد به CRM"
+                        disabled={resending !== null}
+                        onClick={() => resend(r.id)}
+                      >
+                        <FiRefreshCw className={resending === r.id ? 'spin' : undefined} />
+                      </button>
+                    )}
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{faDateTime(r.completedAt || r.updatedAt)}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn-icon"
+                      style={{ width: 30, height: 30, fontSize: 14, borderRadius: 8 }}
+                      title="پاسخ‌ها و جزئیات"
+                      aria-label="پاسخ‌ها و جزئیات"
+                      onClick={() => openDetail(r.id)}
+                    >
+                      <FiInfo />
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      {rows && visible.length === 0 && <div className="empty">پرسشنامه‌ای با این مشخصات یافت نشد</div>}
+
+      {detail && (
+        <div className="liquid-modal-overlay">
+          <div onClick={() => setDetail(null)} className="liquid-modal-backdrop" />
+          <div
+            className="liquid-glass-card"
+            style={{ direction: 'rtl', textAlign: 'start', maxWidth: 760, maxHeight: '88vh', overflowY: 'auto' }}
+          >
+            <div className="row-between mb-2" style={{ position: 'relative', zIndex: 3 }}>
+              <strong style={{ fontSize: 16 }}>
+                پرسشنامه #{fa(detail.id)}{detail.name ? ` — ${detail.name}` : ''}
+              </strong>
+              <button
+                type="button"
+                onClick={() => setDetail(null)}
+                className="btn-icon"
+                style={{ width: 34, height: 34, fontSize: 16, borderRadius: 10 }}
+                aria-label="بستن"
+              >
+                <FiX />
+              </button>
+            </div>
+
+            {detailLoading ? (
+              <p className="muted" style={{ position: 'relative', zIndex: 3 }}>در حال بارگذاری...</p>
+            ) : (
+              <div style={{ position: 'relative', zIndex: 3, fontSize: 13.5, display: 'grid', gap: 10 }}>
+                {/* A signed-in submitter is shown as their account; a guest only
+                    by what they typed into the form. */}
+                {detail.account ? (
+                  <>
+                    <strong style={{ color: 'var(--gold)' }}>
+                      <FiUser style={{ verticalAlign: -2 }} /> حساب کاربری #{fa(detail.account.id)}
+                    </strong>
+                    <Row label="نام در حساب" value={detail.account.name} />
+                    <Row label="موبایل حساب" value={detail.account.phone} ltr />
+                    <Row label="ایمیل حساب" value={detail.account.email} ltr />
+                    <Row label="عضویت از" value={faDateTime(detail.account.createdAt)} />
+                    {!detail.account.name && !detail.account.phone && (
+                      <p className="muted" style={{ fontSize: 12 }}>مشخصات حساب از سامانه هویت در دسترس نبود.</p>
+                    )}
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      اطلاعات واردشده در فرم: {detail.name} · <span dir="ltr">{detail.phone}</span>
+                      {detail.email ? <> · <span dir="ltr">{detail.email}</span></> : null}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <strong style={{ color: 'var(--gold)' }}>اطلاعات واردشده (مهمان)</strong>
+                    <Row label="نام" value={detail.name} />
+                    <Row label="موبایل" value={detail.phone} ltr />
+                    <Row label="ایمیل" value={detail.email} ltr />
+                  </>
+                )}
+
+                <div style={{ borderTop: '1px dashed var(--border)', paddingTop: 10, marginTop: 2 }} />
+
+                <Row label="وضعیت" value={STATUS[detail.status]?.label} />
+                <Row label="پیشرفت" value={detail.progress !== undefined ? `${fa(detail.progress)}٪ (${fa(detail.answeredCount)} پاسخ)` : ''} />
+                <Row label="پاسخ صحیح آزمون" value={detail.correctCount === null || detail.correctCount === undefined ? '' : `${fa(detail.correctCount)} از ۶`} />
+                <Row label="امتیاز آموزشی / فروش / کل" value={detail.combinedScore === null || detail.combinedScore === undefined ? '' : `${fa(detail.educationScore)} / ${fa(detail.salesScore)} / ${fa(detail.combinedScore)}`} />
+                {detail.status === 'COMPLETED' && (
+                  <div className="row-between"><span className="muted">دمای سرنخ:</span><TemperatureBadge value={detail.temperature} /></div>
+                )}
+                <Row label="شروع" value={faDateTime(detail.createdAt)} />
+                <Row label="تکمیل" value={detail.completedAt ? faDateTime(detail.completedAt) : ''} />
+                <Row label="رهاشده" value={detail.abandonedAt ? faDateTime(detail.abandonedAt) : ''} />
+                <div className="row-between" style={{ gap: 12 }}>
+                  <span className="muted">CRM:</span>
+                  <span className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <span className={CRM[detail.crmStatus]?.cls || 'badge'}>{CRM[detail.crmStatus]?.label || detail.crmStatus}</span>
+                    <span className="muted" style={{ fontSize: 12 }}>{fa(detail.crmAttempts)} تلاش</span>
+                    {detail.crmStatus && detail.phone && (
+                      <button type="button" className="btn btn-outline btn-sm" disabled={resending !== null} onClick={() => resend(detail.id)}>
+                        <FiRefreshCw /> {resending === detail.id ? 'در حال ارسال...' : 'ارسال مجدد'}
+                      </button>
+                    )}
+                  </span>
+                </div>
+                {detail.crmError && <div className="alert alert-error" style={{ fontSize: 12, margin: 0 }}>{detail.crmError}</div>}
+
+                {detail.report?.insights?.length > 0 && (
+                  <>
+                    <div style={{ borderTop: '1px dashed var(--border)', paddingTop: 10, marginTop: 2 }} />
+                    <strong>نتیجه‌ای که به کاربر نمایش داده شد</strong>
+                    <div className="muted" style={{ fontSize: 12.5 }}>
+                      {detail.report.knowledge.headline} · سطح تجربه: {detail.report.stage}
+                    </div>
+                    <div style={{ display: 'grid', gap: 6 }}>
+                      {detail.report.dimensions.map((d) => (
+                        <div key={d.key} className="row-between" style={{ gap: 10 }}>
+                          <span className="muted">{d.label}</span>
+                          <strong>{fa(d.score)}٪</strong>
+                        </div>
+                      ))}
+                    </div>
+                    <ul style={{ margin: 0, paddingInlineStart: 18, display: 'grid', gap: 4 }}>
+                      {detail.report.insights.map((i) => (
+                        <li key={i.title} style={{ color: i.tone === 'good' ? 'var(--green)' : i.tone === 'warn' ? '#f59e0b' : undefined }}>
+                          {i.title}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+
+                {detail.questions && (
+                  <>
+                    <div style={{ borderTop: '1px dashed var(--border)', paddingTop: 10, marginTop: 2 }} />
+                    <strong>پاسخ‌ها</strong>
+                    <ol style={{ display: 'grid', gap: 10, paddingInlineStart: 0, listStyle: 'none', margin: 0 }}>
+                      {detail.questions.map((question) => (
+                        <li key={question.id} className="card" style={{ padding: 12, textAlign: 'start' }}>
+                          <div className="row-between" style={{ gap: 8, alignItems: 'flex-start' }}>
+                            <span>
+                              <span className="muted">{fa(question.id)}. </span>
+                              {question.question}
+                            </span>
+                            <span className="badge badge-gold" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                              {SECTION[question.section] || question.section}
+                            </span>
+                          </div>
+                          <div style={{ marginTop: 8 }}>
+                            {question.answer ? (
+                              <strong
+                                style={{
+                                  color: question.is_correct === true ? 'var(--green)' : question.is_correct === false ? '#ef4444' : undefined,
+                                }}
+                              >
+                                {question.is_correct === true && <FiCheck style={{ verticalAlign: -2 }} />}
+                                {question.is_correct === false && <FiX style={{ verticalAlign: -2 }} />} {question.answer}
+                              </strong>
+                            ) : (
+                              <span className="muted">بدون پاسخ</span>
+                            )}
+                          </div>
+                          {question.is_correct === false && question.correct_answer && (
+                            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>پاسخ صحیح: {question.correct_answer}</div>
+                          )}
+                          {question.section === 'sales' && question.earned_score !== null && (
+                            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                              امتیاز فروش: {fa(question.earned_score)} از {fa(question.max_score)}
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

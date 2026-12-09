@@ -1,0 +1,5 @@
+# core.autocrlf=true on Windows checkouts would give these CRLF endings. That
+# breaks any script COPYed into a Linux image: the shebang becomes "#!/bin/sh\r"
+# and the kernel cannot find the interpreter. Keep them LF everywhere.
+*.sh text eol=lf
+Dockerfile text eol=lf

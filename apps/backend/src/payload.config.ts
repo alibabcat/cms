@@ -1,4 +1,4 @@
-import { mongooseAdapter } from '@payloadcms/db-mongodb'
+import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { ecommercePlugin } from '@payloadcms/plugin-ecommerce'
 import path from 'path'
@@ -30,6 +30,7 @@ import { About } from './globals/About'
 import { HomePage } from './globals/HomePage'
 
 import { livePreview, livePreviewCollections, livePreviewGlobals, WEBSITE_URL } from './livePreview'
+import { migrations } from './migrations'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -87,8 +88,17 @@ export default buildConfig({
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
-  db: mongooseAdapter({
-    url: process.env.DATABASE_URL || '',
+  // Postgres (shared server with apps/server, its own database). The adapter
+  // creates the database on first connect if it does not exist yet. In dev the
+  // schema is pushed automatically. In production (NODE_ENV=production) the
+  // migrations in src/migrations run on start: after a schema change, add one
+  // with `pnpm --filter @kiawosch/backend payload migrate:create <name>`.
+  db: postgresAdapter({
+    pool: {
+      connectionString: process.env.DATABASE_URL || '',
+    },
+    migrationDir: path.resolve(dirname, 'migrations'),
+    prodMigrations: migrations,
   }),
   sharp,
   plugins: [

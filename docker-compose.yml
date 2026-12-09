@@ -1,48 +1,103 @@
+# Service and volume names match the live Dokploy stack (web, api, db and the
+# db-data / uploads / next-data-cache volumes), so a deploy keeps its data and
+# its domains, which Dokploy binds to the service names `web` and `api`.
+# Renaming any of them starts that part empty.
 services:
+  # Payload CMS admin + API (apps/backend).
   backend:
     build:
       context: .
       dockerfile: apps/backend/Dockerfile
       args:
-        NPM_REGISTRY: https://package-mirror.liara.ir/repository/npm/
+        NPM_REGISTRY: https://npm.telemex.ir
     restart: unless-stopped
     environment:
       PORT: ${BACKEND_PORT:-3000}
-      # Override the host-only value from apps/backend/.env so the backend can reach Mongo on the docker network.
-      DATABASE_URL: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@mongo/kcms?authSource=admin
+      # Override the host-only value from apps/backend/.env so the backend can
+      # reach Postgres on the docker network. Its own database
+      # (PAYLOAD_POSTGRES_DB), created by the Payload adapter on first connect;
+      # apps/server uses POSTGRES_DB. Migrations (src/migrations) run on start.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-kiawosch}:${POSTGRES_PASSWORD:-kiawosch}@db:5432/${PAYLOAD_POSTGRES_DB:-kcms}
+      # Required: Payload refuses to start without it.
+      PAYLOAD_SECRET: ${PAYLOAD_SECRET}
+      # Public origin of the Payload admin (its domain); used for CORS/CSRF.
+      SERVER_URL: ${PAYLOAD_SERVER_URL}
+      # Public site origin, for live preview.
+      WEBSITE_URL: ${SITE_URL}
     depends_on:
-      - mongo
+      db:
+        condition: service_healthy
 
-  website:
+  # The public website (apps/website).
+  web:
     build:
       context: .
       dockerfile: apps/website/Dockerfile
       args:
-        NPM_REGISTRY: https://package-mirror.liara.ir/repository/npm/
+        NPM_REGISTRY: https://npm.telemex.ir
+        # Build-time: Next inlines these into the bundle.
+        API_ORIGIN: http://api:3000
+        SITE_URL: ${SITE_URL:-http://localhost:3000}
+        NEXT_PUBLIC_USER_PANEL_URL: ${NEXT_PUBLIC_USER_PANEL_URL}
+        NEXT_PUBLIC_ENAMAD_URL: ${NEXT_PUBLIC_ENAMAD_URL}
+        NEXT_PUBLIC_ZIBAL_TRUST_URL: ${NEXT_PUBLIC_ZIBAL_TRUST_URL}
     restart: unless-stopped
     environment:
       PORT: ${WEBSITE_PORT:-3000}
-      # Read at request time by the root layout / info page, so these can be
-      # changed by restarting the container — no rebuild needed.
-      UNDER_CONSTRUCTION: ${UNDER_CONSTRUCTION:-false}
-      UNDER_CONSTRUCTION_PERCENT: ${UNDER_CONSTRUCTION_PERCENT:-75}
-      INFO_REDIRECT_URL: ${INFO_REDIRECT_URL:-}
+      # Runtime copy for the /api and /uploads rewrites, which next.config.mjs
+      # resolves when the server boots.
+      API_ORIGIN: http://api:3000
+      SITE_URL: ${SITE_URL:-http://localhost:3000}
+      # Course catalogue (lib/courses.js); must be reachable from this container.
+      ERP_API_URL: ${ERP_API_URL:-}
+      # Bearer token the ERP sends to POST /revalidate.
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
+    volumes:
+      # Next data cache with the last course list the ERP answered, so a
+      # redeploy while the ERP is down still has it.
+      - next-data-cache:/app/apps/website/.next/cache/fetch-cache
     depends_on:
-      - backend
+      - api
 
-  # Ensure your DATABASE_URL uses 'mongo' as the hostname ie. mongodb://mongo/my-db-name
-  mongo:
-    image: docker.arvancloud.ir/library/mongo:latest
+  # Express + Prisma API behind the website (apps/server): auth, orders,
+  # payments, admin.
+  api:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+      args:
+        NPM_REGISTRY: https://npm.telemex.ir
     restart: unless-stopped
+    # Secrets and integrations (JWT_SECRET, SSO, ERP, IPPanel, Zibal...) come
+    # from the repo-root .env (on Dokploy: the app's environment).
     env_file:
       - .env
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+      API_PORT: 3000
+      # Inside the network the database is `db`, not localhost.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-kiawosch}:${POSTGRES_PASSWORD:-kiawosch}@db:5432/${POSTGRES_DB:-kiawosch}?schema=public
     volumes:
-      - data:/data/db
-    logging:
-      driver: none
+      - uploads:/app/apps/server/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: docker.arvancloud.ir/postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kiawosch}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kiawosch}
+      POSTGRES_DB: ${POSTGRES_DB:-kiawosch}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kiawosch} -d ${POSTGRES_DB:-kiawosch}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
 volumes:
-  data:
+  db-data:
+  uploads:
+  next-data-cache:

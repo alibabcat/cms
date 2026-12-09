@@ -1,4 +1,4 @@
-import type { CollectionConfig, Field } from 'payload'
+import type { CollectionBeforeChangeHook, Field } from 'payload'
 import { slugify } from '../utils/slugify'
 
 /**
@@ -26,7 +26,7 @@ export const slugField: Field = {
   },
 }
 
-type BeforeChangeHook = NonNullable<CollectionConfig['hooks']>['beforeChange'][number]
+type BeforeChangeHook = CollectionBeforeChangeHook
 
 /**
  * Collection-level beforeChange hook that ensures a document always has a slug.

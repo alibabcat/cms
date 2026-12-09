@@ -1,0 +1,5 @@
+# Local environment file — holds JWT_SECRET, the ippanel API key and the SSO
+# provisioning key. Only .env.example belongs in git.
+.env
+.env.*
+!.env.example

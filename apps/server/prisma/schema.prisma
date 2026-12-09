@@ -1,0 +1,306 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        Int       @id @default(autoincrement())
+  // This site keeps no copy of who a student is: name, phone and email come live
+  // from the SSO, the profile details from the portal (src/lib/sso-account.js).
+  // The identity columns below are no longer read or written, except `phone` on a
+  // row never linked to the SSO, which links it at sign-in. They stay so `db push`
+  // does not drop old data; the site admin's own row still uses `name` and `email`.
+  name      String
+  email     String?   @unique
+  phone     String?   @unique
+  phoneVerifiedAt DateTime?
+  password  String?
+  // The account's OIDC subject in the KiaWosch SSO, which is the master account store.
+  ssoId     String?   @unique
+  role      String    @default("USER") // "USER" or "ADMIN"
+  createdAt DateTime  @default(now())
+  nationalCode String?
+  birthDate    String?
+  fatherName   String?
+  province     String?
+  city         String?
+  address      String?
+  orders        Order[]
+  tickets       Ticket[]
+  notifications Notification[]
+  questionnaires QuestionnaireSubmission[]
+}
+
+// One sign-in through the KiaWosch SSO between /api/auth/sso/start and its
+// callback (routes/sso.js): the PKCE verifier and where to go afterwards, keyed
+// by the OAuth `state`. Deleted when the callback consumes it, so a replayed
+// callback finds nothing.
+model SsoLoginFlow {
+  state        String   @id
+  codeVerifier String
+  next         String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+// No longer written: students sign in through the SSO now. Kept so `db push`
+// does not drop the history.
+model OtpCode {
+  id        Int      @id @default(autoincrement())
+  phone     String
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  // Wrong guesses against this code. The code is burned once this hits the
+  // route's limit, so a 6-digit secret can't be brute-forced in its lifetime.
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([phone, used])
+}
+
+model ApiToken {
+  id          Int       @id @default(autoincrement())
+  name        String
+  token       String    @unique
+  description String?
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model Coupon {
+  id              Int       @id @default(autoincrement())
+  code            String    @unique
+  percent         Int?      // e.g. 20 for 20%
+  amount          Int?      // e.g. 500000 for 500,000 Tomans
+  maxUses         Int?
+  usedCount       Int       @default(0)
+  expiresAt       DateTime?
+  active          Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+}
+
+model Article {
+  id        Int      @id @default(autoincrement())
+  title     String
+  slug      String   @unique
+  excerpt   String   @default("")
+  content   String   @default("")
+  cover     String   @default("")
+  author    String   @default("تیم کیاوش")
+  tags      String   @default("")
+  published Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Order {
+  id            Int         @id @default(autoincrement())
+  userId        Int?
+  customerName  String
+  customerPhone String
+  customerEmail String      @default("")
+  // Snapshot of the buyer's identity fields at purchase time, same reasoning as
+  // customerName/customerPhone/customerEmail above: survives later edits to the
+  // user's profile.
+  nationalCode  String      @default("")
+  birthDate     String      @default("")
+  fatherName    String      @default("")
+  province      String      @default("")
+  city          String      @default("")
+  address       String      @default("")
+  note          String      @default("")
+  subtotal      Int         @default(0)
+  discount      Int         @default(0)
+  couponCode    String?
+  total         Int
+  status        String      @default("PENDING") // PENDING, PAID, FAILED, CANCELED
+  trackId       String?
+  refNumber     String?
+  paidAt        DateTime?
+  // What the gateway said about this attempt, recorded whether it succeeded or
+  // not. A failed payment that the bank still debited is traced by exactly
+  // these values, so throwing them away on failure is what makes a dispute
+  // unanswerable. `refNumber` above is filled in on any attempt that produced
+  // one, not only on a paid order.
+  cardNumber     String?    // masked PAN, as Zibal returns it
+  gatewayResult  Int?       // Zibal `result` (100 verified, 201 already verified)
+  gatewayStatus  Int?       // Zibal payment `status` (1 = paid and verified)
+  gatewayMessage String?
+  gatewayAt      DateTime?  // when this outcome was recorded
+  // A course's بیعانه (services/erp.js): the CRM proforma it pays, and whether the
+  // ERP has recorded the payment. Paid here but not reported means the money is in
+  // this site's Zibal account with no ERP record yet; it is retried until it is.
+  proformaId       String?
+  erpTransactionId String?
+  erpReportedAt    DateTime?
+  erpError         String?
+  // A pre-registration course: the consultation day (YYYY-MM-DD) the buyer picked, and
+  // when the ERP booked it. Paid with a day but no erpBookingAt is retried until it is.
+  consultationDay  String?
+  erpBookingAt     DateTime?
+  createdAt     DateTime    @default(now())
+  user          User?       @relation(fields: [userId], references: [id])
+  items         OrderItem[]
+}
+
+model OrderItem {
+  id       Int    @id @default(autoincrement())
+  orderId  Int
+  // The course catalogue is a static file, not a table (see
+  // apps/website/src/data/courses.json and server/src/lib/catalogue.js), so this
+  // is a plain id into that file with no foreign key behind it. `title` and
+  // `price` are the values at purchase time and stay correct even if the
+  // catalogue entry is edited or removed.
+  // `courseId` survives on orders placed before courses moved to the ERP.
+  courseId Int?
+  // A course's بیعانه: the ERP product and the sales plan the proforma was issued on.
+  erpProductId String?
+  salesPlanId  String?
+  // A seat at a gathering — a plain id into apps/website/src/data/events.json,
+  // same reasoning as `courseId`. Exactly one of courseId, eventId and
+  // erpProductId is set on a row.
+  eventId  Int?
+  // A seat at a gathering defined in the ERP (its product id). Added beside
+  // `eventId` rather than changing that column's type: `db push` at boot
+  // refuses a change that could lose data.
+  erpEventId String?
+  title    String
+  price    Int
+  qty      Int    @default(1)
+  order    Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+  @@index([erpEventId])
+}
+
+model Setting {
+  key   String @id
+  value String
+}
+
+// A contact-form message. The CRM gets it as a lead; a failed send is retried by
+// services/contact-sync.js from the columns below, so they hold all the CRM needs.
+model Message {
+  id          Int       @id @default(autoincrement())
+  name        String
+  phone       String
+  message     String
+  read        Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  email       String?
+  subject     String?
+  form        String?
+  attribution Json?     // { utm, landingPage, referrer } from the visitor's browser
+  // Rows from before the retry existed are UNKNOWN and never resent; new rows start PENDING.
+  crmStatus   String    @default("UNKNOWN") // UNKNOWN, PENDING, SYNCED, SKIPPED, FAILED, INVALID
+  crmAttempts Int       @default(0)
+  crmSyncedAt DateTime?
+  crmError    String?
+
+  @@index([crmStatus, createdAt])
+}
+
+// One visitor's answers to the public 20-question trading assessment. The CRM
+// is the sales system of record; this row is the audit trail that lets the API
+// score answers server-side and retry a lead after a CRM outage or an abandoned draft.
+model QuestionnaireSubmission {
+  id             Int       @id @default(autoincrement())
+  accessToken    String    @unique
+  name           String
+  phone          String
+  email          String    @default("")
+  // The site account when the visitor was signed in at /start, else null: a
+  // guest is known only by the name, phone and email typed into the form.
+  userId         Int?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  answers        Json
+  status         String    @default("IN_PROGRESS") // IN_PROGRESS, ABANDONED, COMPLETED
+  answeredCount  Int       @default(0)
+  progress       Int       @default(0)
+  correctCount   Int?
+  educationScore Int?
+  salesScore     Int?
+  combinedScore  Int?
+  temperature    String?
+  crmStatus      String    @default("PENDING") // PENDING, SYNCED, SKIPPED, FAILED, INVALID
+  crmAttempts    Int       @default(0)
+  crmSyncedAt    DateTime?
+  crmError       String?
+  ip             String    @default("")
+  userAgent      String    @default("")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  completedAt    DateTime?
+  abandonedAt    DateTime?
+
+  @@index([status, crmStatus, updatedAt])
+  @@index([phone])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model Ticket {
+  id        Int            @id @default(autoincrement())
+  userId    Int
+  subject   String
+  message   String
+  // OPEN, ANSWERED, ESCALATED, CLOSED
+  status    String         @default("OPEN")
+  // When admin escalates a ticket to another admin or department
+  escalated Boolean        @default(false)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replies   TicketReply[]
+}
+
+model TicketReply {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int
+  // true if reply is from admin, false if from user
+  fromAdmin Boolean  @default(false)
+  authorName String  @default("")
+  message   String
+  createdAt DateTime @default(now())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  title     String
+  message   String
+  // generic category tag: "class_schedule", "webinar", "update", "general"
+  category  String    @default("general")
+  read      Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Every way a checkout failed, so a buyer who "cannot pay" can be traced: the
+// server's own refusals (POST /orders, coupon, gateway callback) and what the
+// buyer's browser reported (network failures, validation, VPN guard).
+model CheckoutError {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now())
+  source    String   // server | client
+  stage     String   // order, coupon, callback, profile, validation, vpn, network...
+  status    Int?
+  message   String
+  detail    String   @default("") // JSON: request fields, stack, gateway answer
+  userId    Int?
+  phone     String?
+  orderId   Int?
+  ip        String   @default("")
+  userAgent String   @default("")
+  path      String   @default("")
+
+  @@index([createdAt])
+}

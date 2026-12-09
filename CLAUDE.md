@@ -1,36 +1,48 @@
 # kiawosch-cms
 
-pnpm monorepo (`pnpm@11`). Two Next.js apps under `apps/` — `@kiawosch/backend`
-(Payload CMS, port 4631) and `@kiawosch/website` (port 4630) — plus shared
-config in `packages/`.
+pnpm monorepo (`pnpm@11`). Apps under `apps/`, plus shared config in `packages/`:
+
+- `@kiawosch/website` (port 4630): the public site, Next.js 16 in plain JS
+  (Persian, RTL). Articles are MDX in `src/content/articles/`; courses, events
+  and the questionnaire are JSON in `src/data/`, and courses are also read
+  from the ERP (`ERP_API_URL`). It proxies `/api` and `/uploads` to
+  `@kiawosch/server` via `API_ORIGIN` (rewrites in `next.config.mjs`).
+- `@kiawosch/server` (port 4635): Express + Prisma (Postgres) API behind the
+  website: SSO sign-in, orders, Zibal payments, admin, CRM/ERP/panel sync.
+  Tests: `pnpm test:server`. Schema: `pnpm db:push`. The server also reads
+  `apps/website/src/data/*.json`, so change those files with both apps in mind.
+- `@kiawosch/backend` (port 4631): Payload CMS 3 on Postgres
+  (`@payloadcms/db-postgres`), in its own database (`PAYLOAD_POSTGRES_DB` in the root `.env`, default `kcms`) on the same Postgres
+  server as `@kiawosch/server`. Dev pushes the schema automatically; production
+  needs migrations in `apps/backend/src/migrations` (`pnpm --filter
+  @kiawosch/backend payload migrate:create`). The website no longer reads from it.
+
+The website and server read the repo-root `.env`; the backend reads
+`apps/backend/.env`. For local dev, start Postgres with
+`docker compose -f docker-compose.dev.yml up -d`.
 
 ## Next.js 16: use `proxy.ts`, not `middleware.ts`
 
-Both apps run Next.js 16, which renamed the `middleware.ts` file convention to
-`proxy.ts` (same file, the exported function is renamed from `middleware` to
-`proxy`). Never create or restore a `middleware.ts` file — Next.js logs a
-deprecation warning on every dev-server start if one exists. `apps/website/proxy.ts`
-is the locale-redirect proxy; edit it in place rather than reintroducing
-`middleware.ts`.
+Next.js 16 renamed the `middleware.ts` file convention to `proxy.ts` (the
+exported function is renamed from `middleware` to `proxy`). Never create a
+`middleware.ts` file; Next.js logs a deprecation warning on every dev-server
+start if one exists.
 
-## Never gate on runtime env vars inside `proxy.ts`
+## Production compose names are load-bearing
 
-Next.js **inlines module-scope `process.env` reads into the proxy/middleware
-bundle at build time**. A var that is absent during `next build` (the Docker
-image builds without a `.env`, since it is git-ignored) is frozen as
-`undefined` forever — setting it on the host at runtime has no effect.
+`docker-compose.yml` deploys on Dokploy (`kia-webdade`, app `kiawosch-website-kiabeta-nn6gfg`)
+over a live database. Its service names (`web`, `api`, `db`, `backend`) and volume
+names (`db-data`, `uploads`, `next-data-cache`) must stay as they are: Dokploy binds
+the domains to `web` and `api`, and the volumes hold the production data. Renaming
+one starts it empty.
 
-Put such gates in a **server component** instead, which reads `process.env` at
-request time. The under-construction gate works this way: `proxy.ts` only sets
-an `x-pathname` header, and `app/layout.tsx` calls the helpers in
-`app/lib/under-construction.ts` to decide whether to `redirect()`. That makes
-`UNDER_CONSTRUCTION`, `UNDER_CONSTRUCTION_PERCENT`, and `INFO_REDIRECT_URL`
-togglable with a container restart, no rebuild.
+## Build-time vs runtime env in the website
 
-Note the standalone runner (`node apps/website/server.js`) does **not** load
-`next.config.ts`, so the root-`.env` loader there only applies to dev/build.
-Production values must be real environment variables (see the `website`
-service in `docker-compose.yml`).
+`next.config.mjs` passes `API_ORIGIN`, `SITE_URL` and `NEXT_PUBLIC_*` to the
+bundler through `env`, so they are **inlined at build time**. In Docker they
+are build args (see the `web` service in `docker-compose.yml`). Setting
+them only at runtime does not change the client bundle. The image is not a
+standalone build: `next.config.mjs` is evaluated at boot for the rewrites.
 
 ## Codemap — understanding the dependency graph
 
@@ -54,8 +66,8 @@ Outputs land in each app's own `.codemap/` folder (git-ignored, regenerate as ne
   Mermaid `flowchart` grouped by folder. Render or read for the high-level
   structure.
 
-Config lives in `.dependency-cruiser.cjs` (shared) plus a `tsconfig.codemap.json`
-in each app. node_modules, build output (`.next`/`dist`), generated files
+Config lives in `.dependency-cruiser.cjs` (shared) plus the app's own path
+config (`apps/backend/tsconfig.codemap.json`, `apps/website/jsconfig.json`). node_modules, build output (`.next`/`dist`), generated files
 (`payload-types.ts`, `importMap.js`, `next-env.d.ts`), and tests are excluded so
 the graph shows only hand-written source. Each app is cruised from its own
 directory with its own tsconfig because the two apps use conflicting `@/*`
@@ -94,8 +106,8 @@ follow them exactly.
 ## Registries (the host cannot reach docker.io or registry.npmjs.org)
 - Base images: pull from the Arvan mirror, e.g.
   `FROM docker.arvancloud.ir/library/node:22`. Never bare `FROM node:22`.
-- npm/pnpm packages: use the Liara mirror
-  `https://package-mirror.liara.ir/repository/npm/`.
+- npm/pnpm packages: use the Telemex mirror
+  `https://npm.telemex.ir`.
   Pass it via an `ARG NPM_REGISTRY=…` and `--registry=$NPM_REGISTRY` /
   `pnpm config set registry $NPM_REGISTRY`.
 

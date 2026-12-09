@@ -3,7 +3,7 @@ import { MARKET_SYMBOLS, MARKET_SYMBOLS_EN } from '../constants'
 
 export async function seedMarketSymbols(
   { payload }: SeedContext,
-  iconIdByTicker: Map<string, string>,
+  iconIdByTicker: Map<string, number>,
 ): Promise<void> {
   for (let i = 0; i < MARKET_SYMBOLS.length; i++) {
     const faItem = MARKET_SYMBOLS[i]

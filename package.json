@@ -8,13 +8,17 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "run-p dev:backend dev:website",
+    "dev": "run-p dev:backend dev:server dev:website",
     "dev:backend": "pnpm --filter @kiawosch/backend dev",
+    "dev:server": "pnpm --filter @kiawosch/server dev",
     "dev:website": "pnpm --filter @kiawosch/website dev",
     "build": "run-s build:backend build:website",
     "build:backend": "pnpm --filter @kiawosch/backend build",
     "build:website": "pnpm --filter @kiawosch/website build",
-    "lint": "run-s lint:backend lint:website",
+    "test:server": "pnpm --filter @kiawosch/server test",
+    "db:push": "pnpm --filter @kiawosch/server db:push",
+    "db:seed": "pnpm --filter @kiawosch/server db:seed",
+    "lint": "pnpm --filter @kiawosch/backend lint",
     "codemap": "run-s codemap:backend codemap:website",
     "codemap:backend": "pnpm --filter @kiawosch/backend codemap",
     "codemap:website": "pnpm --filter @kiawosch/website codemap"

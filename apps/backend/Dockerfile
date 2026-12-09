@@ -1,5 +1,4 @@
 # Build context is the repo root: docker build -f apps/backend/Dockerfile .
-# syntax=docker/dockerfile:1
 ARG NPM_REGISTRY=https://npm.telemex.ir
 
 FROM docker.arvancloud.ir/library/node:22-alpine AS base
@@ -13,10 +12,11 @@ WORKDIR /app
 RUN pnpm config set registry $NPM_REGISTRY
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/backend/package.json ./apps/backend/package.json
+COPY apps/server/package.json ./apps/server/package.json
 COPY apps/website/package.json ./apps/website/package.json
 COPY packages ./packages
 RUN --mount=type=cache,target=/pnpm-store \
-    pnpm install --prefer-frozen-lockfile --store-dir=/pnpm-store
+    pnpm install --filter @kiawosch/backend... --prefer-frozen-lockfile --store-dir=/pnpm-store
 
 FROM base AS builder
 WORKDIR /app

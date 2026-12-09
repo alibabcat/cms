@@ -7,5 +7,5 @@ import type { Payload } from 'payload'
 export interface SeedContext {
   payload: Payload
   /** Download an image URL, upload it to a media collection, return its id. */
-  getMediaId: (url: string, alt: string, collection?: 'media' | 'blog-media') => Promise<string>
+  getMediaId: (url: string, alt: string, collection?: 'media' | 'blog-media') => Promise<number>
 }

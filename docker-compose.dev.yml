@@ -1,20 +1,19 @@
 services:
-  # Dev-only Mongo, published on the host so `pnpm dev` can reach it.
-  # Port 4632 follows the project's range (website 4630, backend 4631).
-  mongo:
-    image: docker.arvancloud.ir/library/mongo:latest
+  # Dev-only Postgres, published on the host so `pnpm dev` can reach it.
+  # Port 4634 follows the project range (website 4630, backend 4631, server 4635).
+  # apps/server uses POSTGRES_DB (root .env DATABASE_URL); the Payload backend
+  # uses its own database, PAYLOAD_POSTGRES_DB (apps/backend/.env DATABASE_URL).
+  postgres:
+    image: docker.arvancloud.ir/library/postgres:16-alpine
     restart: unless-stopped
-    env_file:
-      - .env
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER:-kiawosch}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kiawosch}
+      POSTGRES_DB: ${POSTGRES_DB:-kiawosch}
     ports:
-      - "127.0.0.1:4632:27017"
+      - "127.0.0.1:4634:5432"
     volumes:
-      - data:/data/db
-    logging:
-      driver: none
+      - pg-data:/var/lib/postgresql/data
 
 volumes:
-  data:
+  pg-data:

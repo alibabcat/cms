@@ -5,13 +5,30 @@ packages:
 allowBuilds:
   '@google/genai': true
   esbuild: true
+  prisma: true
+  "@prisma/client": true
+  "@prisma/engines": true
   protobufjs: true
   sharp: true
   unrs-resolver: true
 
+minimumReleaseAgeExclude:
+  - '@payloadcms/db-postgres@3.95.0'
+  - '@payloadcms/drizzle@3.95.0'
+  - '@payloadcms/graphql@3.95.0'
+  - '@payloadcms/next@3.95.0'
+  - '@payloadcms/plugin-ecommerce@3.95.0'
+  - '@payloadcms/richtext-lexical@3.95.0'
+  - '@payloadcms/translations@3.95.0'
+  - '@payloadcms/ui@3.95.0'
+  - payload@3.95.0
+
 onlyBuiltDependencies:
   - "@google/genai"
   - "esbuild"
+  - "prisma"
+  - "@prisma/client"
+  - "@prisma/engines"
   - "protobufjs"
   - "sharp"
   - "unrs-resolver"

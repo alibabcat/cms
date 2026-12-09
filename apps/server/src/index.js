@@ -1,0 +1,92 @@
+import express from 'express'
+import Layer from 'express/lib/router/layer.js'
+import cors from 'cors'
+import path from 'path'
+import { fileURLToPath } from 'url'
+import { PORT, CLIENT_URL } from './config.js'
+import { retryUnreportedDeposits } from './services/erp.js'
+import authRoutes from './routes/auth.js'
+import articleRoutes from './routes/articles.js'
+import orderRoutes from './routes/orders.js'
+import settingRoutes from './routes/settings.js'
+import uploadRoutes from './routes/uploads.js'
+import statsRoutes from './routes/stats.js'
+import messageRoutes from './routes/messages.js'
+import tokenRoutes from './routes/tokens.js'
+import couponRoutes from './routes/coupons.js'
+import ticketRoutes from './routes/tickets.js'
+import notificationRoutes from './routes/notifications.js'
+import userRoutes from './routes/users.js'
+import eventRoutes from './routes/events.js'
+import serviceRoutes from './routes/service.js'
+import ssoRoutes from './routes/sso.js'
+import otpRoutes from './routes/otp.js'
+import questionnaireRoutes from './routes/questionnaire.js'
+import { syncStaleQuestionnaireLeads } from './services/questionnaire-sync.js'
+import { retryUnsyncedMessages } from './services/contact-sync.js'
+
+// Express 4 drops a rejected async handler, and Node then exits on the unhandled
+// rejection: one failing route took the whole API down. Hand it to the error handler.
+const handleRequest = Layer.prototype.handle_request
+Layer.prototype.handle_request = function (req, res, next) {
+  if (this.handle.length > 3) return handleRequest.call(this, req, res, next)
+  try {
+    const result = this.handle(req, res, next)
+    if (typeof result?.catch === 'function') result.catch(next)
+  } catch (err) {
+    next(err)
+  }
+}
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const app = express()
+
+app.use(cors({ origin: [CLIENT_URL, 'http://localhost:3000', 'http://127.0.0.1:3000'], credentials: true }))
+app.use(express.json({ limit: '2mb' }))
+
+// uploaded files
+app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')))
+
+// Student sign-in through the KiaWosch SSO; see routes/sso.js.
+app.use('/api/auth/sso', ssoRoutes)
+// Checkout's in-page sign-in by SMS code; see routes/otp.js.
+app.use('/api/auth/otp', otpRoutes)
+app.use('/api/auth', authRoutes)
+app.use('/api/articles', articleRoutes)
+app.use('/api/orders', orderRoutes)
+app.use('/api/settings', settingRoutes)
+app.use('/api/uploads', uploadRoutes)
+app.use('/api/stats', statsRoutes)
+app.use('/api/messages', messageRoutes)
+app.use('/api/tokens', tokenRoutes)
+app.use('/api/coupons', couponRoutes)
+app.use('/api/tickets', ticketRoutes)
+app.use('/api/notifications', notificationRoutes)
+app.use('/api/users', userRoutes)
+app.use('/api/events', eventRoutes)
+app.use('/api/questionnaire', questionnaireRoutes)
+// Server-to-server only (the academy portal); see routes/service.js.
+app.use('/api/service', serviceRoutes)
+
+app.get('/api/health', (req, res) => res.json({ ok: true }))
+
+// error handler
+app.use((err, req, res, next) => {
+  console.error(err)
+  res.status(err.status || 500).json({ message: err.message || 'خطای داخلی سرور' })
+})
+
+app.listen(PORT, () => {
+  console.log(`API server running on http://localhost:${PORT}`)
+})
+
+// Paid بیعانه the ERP has not recorded yet (services/erp.js): its case may not have
+// existed at payment time, or the ERP was down.
+setInterval(() => retryUnreportedDeposits().catch((e) => console.error('[erp] retry failed:', e.message)), 2 * 60_000)
+
+// Incomplete questionnaire drafts become CRM leads after 15 quiet minutes;
+// this also retries complete leads whose first CRM delivery failed.
+setInterval(() => syncStaleQuestionnaireLeads().catch((e) => console.error('[questionnaire] lead sync failed:', e.message)), 5 * 60_000)
+
+// Contact-form messages whose CRM delivery failed (network error, CRM down, 5xx).
+setInterval(() => retryUnsyncedMessages().catch((e) => console.error('[messages] CRM retry failed:', e.message)), 5 * 60_000)

@@ -6,8 +6,8 @@ import { MARKET_SYMBOLS, MARKET_SYMBOLS_EN } from '../constants'
  * icon per ticker — and returns a map from ticker to the icon doc id, so Market
  * Symbols can resolve their `icon` relationship.
  */
-export async function seedIcons({ payload }: SeedContext): Promise<Map<string, string>> {
-  const iconIdByTicker = new Map<string, string>()
+export async function seedIcons({ payload }: SeedContext): Promise<Map<string, number>> {
+  const iconIdByTicker = new Map<string, number>()
   for (let i = 0; i < MARKET_SYMBOLS.length; i++) {
     const faItem = MARKET_SYMBOLS[i]
     const enItem = MARKET_SYMBOLS_EN[i]
@@ -18,9 +18,9 @@ export async function seedIcons({ payload }: SeedContext): Promise<Map<string, s
         where: { value: { equals: value } },
         limit: 1,
       })
-      let id: string
+      let id: number
       if (existing.docs.length > 0) {
-        id = String(existing.docs[0].id)
+        id = existing.docs[0].id
       } else {
         const doc = await payload.create({
           collection: 'icons',
@@ -32,7 +32,7 @@ export async function seedIcons({ payload }: SeedContext): Promise<Map<string, s
           locale: 'en',
           data: { name: enItem.ticker },
         })
-        id = String(doc.id)
+        id = doc.id
       }
       iconIdByTicker.set(faItem.ticker, id)
     } catch (e: any) {
