@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { prisma } from '../config.js'
 import { authRequired, adminOnly } from '../middleware/auth.js'
+import { storageSummary, testBucket } from '../lib/storage.js'
 
 const router = Router()
 
@@ -28,6 +29,16 @@ router.get('/', async (req, res) => {
 router.get('/admin/all', authRequired, adminOnly, async (req, res) => {
   const rows = await prisma.setting.findMany()
   res.json(Object.fromEntries(rows.map((r) => [r.key, r.value])))
+})
+
+// Upload storage (lib/storage.js): set in .env, so shown here read-only, with a test
+// that writes, reads and deletes a small object in the bucket.
+router.get('/storage', authRequired, adminOnly, (req, res) => {
+  res.json(storageSummary())
+})
+
+router.post('/storage/test', authRequired, adminOnly, async (req, res) => {
+  res.json(await testBucket())
 })
 
 router.put('/', authRequired, adminOnly, async (req, res) => {

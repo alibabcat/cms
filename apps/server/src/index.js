@@ -4,6 +4,7 @@ import cors from 'cors'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { PORT, CLIENT_URL } from './config.js'
+import { serveFromBucket, s3Enabled, S3 } from './lib/storage.js'
 import { retryUnreportedDeposits } from './services/erp.js'
 import authRoutes from './routes/auth.js'
 import articleRoutes from './routes/articles.js'
@@ -47,6 +48,8 @@ app.use(express.json({ limit: '2mb' }))
 
 // uploaded files
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')))
+// Then the S3-compatible bucket, when one is configured (lib/storage.js).
+app.use('/uploads', serveFromBucket)
 
 // Student sign-in through the KiaWosch SSO; see routes/sso.js.
 app.use('/api/auth/sso', ssoRoutes)
@@ -84,6 +87,7 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`API server running on http://localhost:${PORT}`)
+  console.log(s3Enabled() ? `[storage] uploads go to bucket "${S3.bucket}" at ${S3.endpoint}` : '[storage] uploads stay on local disk (S3_ENDPOINT/S3_BUCKET not set)')
 })
 
 // Paid بیعانه the ERP has not recorded yet (services/erp.js): its case may not have

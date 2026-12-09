@@ -4,6 +4,7 @@ import path from 'path'
 import fs from 'fs/promises'
 import { fileURLToPath } from 'url'
 import { authRequired, adminOnly } from '../middleware/auth.js'
+import { storeUploadedFile } from '../lib/storage.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const uploadDir = path.join(__dirname, '..', '..', 'uploads')
@@ -70,9 +71,25 @@ async function readHead(file, n = 16) {
 }
 
 const router = Router()
+/**
+ * Hand a received file to the bucket when one is configured (lib/storage.js); the URL
+ * is /uploads/<name> either way. A failed store removes the file and says so, rather
+ * than leaving it only on this container's disk.
+ */
+async function finish(req, res) {
+  try {
+    await storeUploadedFile(req.file)
+  } catch (e) {
+    console.error('[uploads] storing in the bucket failed:', e?.name || e?.message)
+    await fs.unlink(req.file.path).catch(() => {})
+    return res.status(502).json({ message: 'ذخیره فایل در فضای ذخیره‌سازی ناموفق بود؛ دوباره تلاش کنید' })
+  }
+  res.json({ url: `/uploads/${req.file.filename}` })
+}
+
 router.post('/', authRequired, adminOnly, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ message: 'فایلی ارسال نشد' })
-  res.json({ url: `/uploads/${req.file.filename}` })
+  return finish(req, res)
 })
 
 router.post('/media', authRequired, adminOnly, mediaUpload.single('file'), async (req, res) => {
@@ -82,7 +99,7 @@ router.post('/media', authRequired, adminOnly, mediaUpload.single('file'), async
     await fs.unlink(req.file.path).catch(() => {})
     return res.status(400).json({ message: 'محتوای فایل با نوع آن همخوانی ندارد' })
   }
-  res.json({ url: `/uploads/${req.file.filename}` })
+  return finish(req, res)
 })
 
 export default router

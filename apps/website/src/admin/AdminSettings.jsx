@@ -16,6 +16,9 @@ import {
   FiPlus,
   FiUpload,
   FiInfo,
+  FiHardDrive,
+  FiX,
+  FiRefreshCw,
 } from 'react-icons/fi'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -33,6 +36,9 @@ export default function AdminSettings() {
   const [msg, setMsg] = useState({ text: '', type: '' })
   const [saving, setSaving] = useState(false)
   const [copySuccess, setCopySuccess] = useState('')
+  const [storage, setStorage] = useState(null)
+  const [storageTest, setStorageTest] = useState(null)
+  const [testingStorage, setTestingStorage] = useState(false)
 
   useEffect(() => {
     // Load all settings
@@ -41,7 +47,21 @@ export default function AdminSettings() {
     api.get('/auth/my-ip').then((res) => setMyIp(res.ip || '')).catch(() => {})
     // Load API tokens
     loadTokens()
+    // Upload storage settings (from .env on the API server)
+    api.get('/settings/storage').then(setStorage).catch(() => {})
   }, [])
+
+  async function runStorageTest() {
+    setTestingStorage(true)
+    setStorageTest(null)
+    try {
+      setStorageTest(await api.post('/settings/storage/test', {}))
+    } catch (err) {
+      setStorageTest({ ok: false, steps: [], error: err.message })
+    } finally {
+      setTestingStorage(false)
+    }
+  }
 
   async function loadTokens() {
     api.get('/tokens').then(setTokens).catch(() => {})
@@ -108,6 +128,7 @@ export default function AdminSettings() {
     { id: 'sms', label: 'سامانه پیامک و OTP', Icon: FiMessageSquare },
     { id: 'security', label: 'امنیت و IP مجاز', Icon: FiShield },
     { id: 'tokens', label: 'توکن‌های API', Icon: FiKey },
+    { id: 'storage', label: 'فضای ذخیره‌سازی (S3)', Icon: FiHardDrive },
   ]
 
   return (
@@ -544,6 +565,85 @@ export default function AdminSettings() {
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      )}
+      {/* TAB 7: UPLOAD STORAGE (S3) */}
+      {activeTab === 'storage' && (
+        <div className="card" style={{ maxWidth: 640, textAlign: 'right' }}>
+          <h3 style={{ marginBottom: 18, fontSize: 17, color: 'var(--gold)' }}>فضای ذخیره‌سازی فایل‌ها (S3)</h3>
+
+          {!storage ? (
+            <p className="muted">در حال دریافت تنظیمات...</p>
+          ) : (
+            <>
+              <p style={{ marginBottom: 14, fontSize: 14 }}>
+                وضعیت:{' '}
+                <strong style={{ color: storage.enabled ? 'var(--green)' : 'var(--muted)' }}>
+                  {storage.enabled ? 'فایل‌های آپلودی در باکت S3 ذخیره می‌شوند' : 'فایل‌های آپلودی روی دیسک سرور ذخیره می‌شوند'}
+                </strong>
+              </p>
+
+              <div className="table-wrap mb-2">
+                <table>
+                  <tbody>
+                    {[
+                      ['آدرس سرور (S3_ENDPOINT)', storage.endpoint],
+                      ['باکت (S3_BUCKET)', storage.bucket],
+                      ['پوشه داخل باکت (S3_PREFIX)', storage.prefix],
+                      ['ریجن (S3_REGION)', storage.region],
+                      ['آدرس‌دهی مسیری (S3_FORCE_PATH_STYLE)', storage.forcePathStyle ? 'true' : 'false'],
+                      ['کلید دسترسی (S3_ACCESS_KEY)', storage.accessKey],
+                      ['کلید مخفی (S3_SECRET_KEY)', storage.hasSecret ? 'تنظیم شده' : ''],
+                    ].map(([label, value]) => (
+                      <tr key={label}>
+                        <td style={{ fontSize: 13 }}>{label}</td>
+                        <td dir="ltr" style={{ fontFamily: 'monospace', fontSize: 12.5, textAlign: 'left' }}>
+                          {value || <span className="muted">—</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <button type="button" className="btn btn-gold" onClick={runStorageTest} disabled={testingStorage || !storage.enabled}>
+                <FiRefreshCw /> {testingStorage ? 'در حال آزمایش...' : 'آزمایش اتصال به S3'}
+              </button>
+
+              {storageTest && (
+                <div className={`alert mt-2 ${storageTest.ok ? 'alert-ok' : 'alert-error'}`} style={{ textAlign: 'right' }}>
+                  <strong>{storageTest.ok ? 'اتصال به فضای ذخیره‌سازی سالم است.' : 'آزمایش ناموفق بود.'}</strong>
+                  {storageTest.error && <p style={{ marginTop: 6 }}>{storageTest.error}</p>}
+                  {storageTest.steps?.length > 0 && (
+                    <ul style={{ marginTop: 8, listStyle: 'none', padding: 0, fontSize: 13.5, lineHeight: 2 }}>
+                      {storageTest.steps.map((st) => (
+                        <li key={st.id}>
+                          {st.ok ? <FiCheck style={{ verticalAlign: -2 }} /> : <FiX style={{ verticalAlign: -2 }} />} {st.label}{' '}
+                          <span className="muted" style={{ fontSize: 12 }}>({st.ms} ms)</span>
+                          {st.hint && <div style={{ fontSize: 13 }}>{st.hint}</div>}
+                          {st.detail && (
+                            <div dir="ltr" style={{ fontFamily: 'monospace', fontSize: 12, textAlign: 'left', opacity: 0.85 }}>{st.detail}</div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+
+          <div className="card mt-2" style={{ background: '#111', fontSize: 13.5, lineHeight: 1.8 }}>
+            <p style={{ color: 'var(--gold)', fontWeight: 700 }}>
+              <FiInfo style={{ verticalAlign: -2 }} /> نحوه تنظیم:
+            </p>
+            <p className="muted mt-1">
+              • این مقادیر در فایل <code>.env</code> سرور API (یا Environment در Dokploy) تنظیم می‌شوند و پس از تغییر، سرویس <code>api</code> باید دوباره راه‌اندازی شود.
+            </p>
+            <p className="muted">
+              • آزمایش یک فایل کوچک در باکت می‌نویسد، آن را می‌خواند و سپس حذف می‌کند؛ اگر مرحله‌ای ناموفق باشد، علت آن نمایش داده می‌شود.
+            </p>
           </div>
         </div>
       )}
