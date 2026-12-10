@@ -3,7 +3,7 @@ import multer from 'multer'
 import path from 'path'
 import fs from 'fs/promises'
 import { fileURLToPath } from 'url'
-import { authRequired, adminOnly } from '../middleware/auth.js'
+import { authRequired, allowRoles } from '../middleware/auth.js'
 import { storeUploadedFile } from '../lib/storage.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -87,12 +87,12 @@ async function finish(req, res) {
   res.json({ url: `/uploads/${req.file.filename}` })
 }
 
-router.post('/', authRequired, adminOnly, upload.single('file'), (req, res) => {
+router.post('/', authRequired, allowRoles('EDITOR'), upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ message: 'فایلی ارسال نشد' })
   return finish(req, res)
 })
 
-router.post('/media', authRequired, adminOnly, mediaUpload.single('file'), async (req, res) => {
+router.post('/media', authRequired, allowRoles('EDITOR'), mediaUpload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ message: 'فایلی ارسال نشد' })
   const ext = path.extname(req.file.filename).toLowerCase()
   if (!mediaMatches(ext, await readHead(req.file.path))) {

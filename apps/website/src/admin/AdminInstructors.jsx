@@ -2,16 +2,27 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api.js'
-import { FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiExternalLink } from 'react-icons/fi'
+import { FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiExternalLink, FiEye, FiDownload, FiSend, FiCheckCircle, FiPause } from 'react-icons/fi'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import MediaField from '@/admin/MediaField.jsx'
+import VideoSourcesField from '@/admin/VideoSourcesField.jsx'
+import { TeachingSamplesField, GalleryField } from '@/admin/InstructorMediaLists.jsx'
+import FaqField from '@/admin/FaqField.jsx'
+import InstructorReviews from '@/admin/InstructorReviews.jsx'
+import { usePanelRole } from '@/admin/PanelRole.jsx'
 
 // «الان وقتشه»: teachers (the instructors a student picks between) and the mentor who
 // supervises the course. Stored on the server (routes/instructors.js), shown on the
 // course pages they are linked to and at /instructors/<slug>.
+//
+// Publishing has three steps (AD-13): an editor or admin saves a draft, an admin
+// approves it, then publishes it. «پیش‌نمایش» opens the page as it will look, published
+// or not (AD-12). Changing an approved draft sends it back for approval.
+
+const STATUS = { DRAFT: 'پیش‌نویس', APPROVED: 'تأیید شده', PUBLISHED: 'منتشر شده' }
 
 const TYPES = { TEACHER: 'مدرس', MENTOR: 'مدرس ناظر (منتور)' }
 const MODES = { '': '—', in_person: 'حضوری', online: 'آنلاین', hybrid: 'حضوری و آنلاین' }
@@ -36,13 +47,17 @@ const empty = {
   introVideoUrl: '',
   introVideoCover: '',
   introVideoCaptions: '',
+  introVideoSources: [],
+  teachingSamples: [],
+  gallery: [],
   scheduleText: '',
   classMode: '',
   courseIds: [],
   metaTitle: '',
   metaDescription: '',
   ogImage: '',
-  published: false,
+  entryClipUrl: '',
+  faqs: [],
   sortOrder: 0,
 }
 
@@ -53,11 +68,13 @@ const toForm = (row) => ({
   ...row,
   ...Object.fromEntries(LIST_FIELDS.map((k) => [k, (Array.isArray(row[k]) ? row[k] : []).join('\n')])),
   courseIds: (Array.isArray(row.courseIds) ? row.courseIds : []).map(String),
+  faqs: Array.isArray(row.faqs) ? row.faqs : [],
 })
 
 const words = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).length
 
 export default function AdminInstructors({ courses = [] }) {
+  const { canPublish } = usePanelRole()
   const [rows, setRows] = useState(null)
   const [editing, setEditing] = useState(null)
   const [filter, setFilter] = useState('all')
@@ -88,7 +105,8 @@ export default function AdminInstructors({ courses = [] }) {
     setSaving(true)
     setError('')
     try {
-      const { id, _count, createdAt, updatedAt, ...body } = editing
+      // Status fields move only through the workflow buttons.
+      const { id, _count, createdAt, updatedAt, status, published, approvedAt, approvedBy, ...body } = editing
       if (id) await api.put(`/instructors/${id}`, body)
       else await api.post('/instructors', body)
       setEditing(null)
@@ -104,6 +122,16 @@ export default function AdminInstructors({ courses = [] }) {
     if (!confirm(`«${row.name}» حذف شود؟ ویدئوهای دانشجویان منتسب به او باقی می‌مانند ولی به مدرسی متصل نخواهند بود.`)) return
     try {
       await api.del(`/instructors/${row.id}`)
+      await load()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function workflow(row, action) {
+    try {
+      setError('')
+      await api.post(`/instructors/${row.id}/workflow`, { action })
       await load()
     } catch (err) {
       setError(err.message)
@@ -132,6 +160,11 @@ export default function AdminInstructors({ courses = [] }) {
             <option value="TEACHER">مدرسین</option>
             <option value="MENTOR">منتورها</option>
           </select>
+          {canPublish && (
+            <a className="btn btn-outline btn-sm" href="/api/instructors/admin/export" download>
+              <FiDownload /> خروجی اکسل
+            </a>
+          )}
           <button className="btn btn-gold btn-sm" onClick={() => setEditing({ ...empty })}>
             <FiPlus /> مدرس جدید
           </button>
@@ -236,6 +269,20 @@ export default function AdminInstructors({ courses = [] }) {
             <MediaField label="کاور ویدئو (۱۶:۹)" value={editing.introVideoCover} onChange={setValue('introVideoCover')} />
             <MediaField label="زیرنویس (VTT)" kind="captions" value={editing.introVideoCaptions} onChange={setValue('introVideoCaptions')} />
           </div>
+          <VideoSourcesField label="کیفیت‌های دیگر ویدئوی معرفی" value={editing.introVideoSources} onChange={setValue('introVideoSources')} />
+
+          {isTeacher && (
+            <MediaField
+              label="کلیپ کوتاه ورود (۳ تا ۵ ثانیه، اختیاری)"
+              kind="video"
+              value={editing.entryClipUrl}
+              onChange={setValue('entryClipUrl')}
+              hint="بی‌صدا و یک بار پخش می‌شود، فقط وقتی این مدرس در بخش انتخاب فعال است؛ در حالت ساده پخش نمی‌شود."
+            />
+          )}
+
+          <TeachingSamplesField value={editing.teachingSamples} onChange={setValue('teachingSamples')} />
+          <GalleryField value={editing.gallery} onChange={setValue('gallery')} />
 
           {isTeacher && (
             <div className="field-row">
@@ -281,10 +328,26 @@ export default function AdminInstructors({ courses = [] }) {
             <Textarea style={{ minHeight: 60 }} value={editing.metaDescription} onChange={set('metaDescription')} />
           </div>
 
-          <Label htmlFor="instructor-published" className="row" style={{ gap: 8, fontSize: 14, marginBottom: 20, cursor: 'pointer' }}>
-            <Checkbox id="instructor-published" checked={editing.published} onCheckedChange={(v) => setEditing({ ...editing, published: v === true })} />
-            منتشر شده (در سایت نمایش داده شود)
-          </Label>
+          <FaqField
+            label="پرسش‌های متداول کلاس این مدرس"
+            value={editing.faqs}
+            onChange={setValue('faqs')}
+            hint="در صفحه اختصاصی مدرس نمایش داده می‌شود. پرسش‌های عمومی انتخاب مدرس در تنظیمات › بخش انتخاب مدرس است."
+          />
+
+          {editing.id ? (
+            <InstructorReviews instructorId={editing.id} />
+          ) : (
+            <p className="muted" style={{ fontSize: 12.5 }}>نظرات متنی پس از ذخیره مدرس قابل افزودن است.</p>
+          )}
+
+          <p className="muted" style={{ fontSize: 12.5, margin: '6px 0 16px' }}>
+            {editing.id && editing.status === 'APPROVED'
+              ? 'این مدرس تأیید شده است؛ ذخیره تغییرات محتوایی آن را به پیش‌نویس برمی‌گرداند و نیاز به تأیید دوباره دارد.'
+              : editing.id && editing.status === 'PUBLISHED'
+                ? 'این مدرس منتشر شده است؛ تغییرات پس از ذخیره بلافاصله در سایت دیده می‌شوند.'
+                : 'پس از ذخیره، مدرس به‌صورت پیش‌نویس می‌ماند تا مدیر آن را تأیید و منتشر کند.'}
+          </p>
 
           <div className="row">
             <button className="btn btn-gold" disabled={saving}>
@@ -341,23 +404,45 @@ export default function AdminInstructors({ courses = [] }) {
                 </td>
                 <td>{(r._count?.videos || 0).toLocaleString('fa-IR')}</td>
                 <td>
-                  <button className={`badge${r.published ? '' : ' badge-gold'}`} style={{ cursor: 'pointer', border: 0 }} onClick={() => quick(r, { published: !r.published })} title="تغییر وضعیت انتشار">
-                    {r.published ? 'منتشر شده' : 'پیش‌نویس'}
-                  </button>
+                  <span className={`badge${r.status === 'PUBLISHED' ? '' : ' badge-gold'}`}>{STATUS[r.status] || r.status}</span>
+                  {r.approvedBy && r.status !== 'DRAFT' && <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>تأیید: {r.approvedBy}</div>}
+                  {canPublish && (
+                    <div className="row" style={{ gap: 4, marginTop: 6 }}>
+                      {r.status === 'DRAFT' && (
+                        <button className="btn btn-outline btn-sm" onClick={() => workflow(r, 'approve')}><FiCheckCircle /> تأیید</button>
+                      )}
+                      {r.status === 'APPROVED' && (
+                        <>
+                          <button className="btn btn-gold btn-sm" onClick={() => workflow(r, 'publish')}><FiSend /> انتشار</button>
+                          <button className="btn btn-outline btn-sm" onClick={() => workflow(r, 'draft')}>بازگشت به پیش‌نویس</button>
+                        </>
+                      )}
+                      {r.status === 'PUBLISHED' && (
+                        <button className="btn btn-outline btn-sm" onClick={() => confirm(`انتشار «${r.name}» متوقف شود؟ صفحه او از سایت برداشته می‌شود.`) && workflow(r, 'unpublish')}>
+                          <FiPause /> توقف انتشار
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </td>
                 <td>
                   <div className="row">
                     <button className="btn btn-outline btn-sm" onClick={() => setEditing(toForm(r))}>
                       <FiEdit2 /> ویرایش
                     </button>
+                    <a className="btn btn-outline btn-sm" href={`/instructors/${r.slug}?preview=1`} target="_blank" rel="noreferrer">
+                      <FiEye /> پیش‌نمایش
+                    </a>
                     {r.published && (
                       <a className="btn btn-outline btn-sm" href={`/instructors/${r.slug}`} target="_blank" rel="noreferrer">
                         <FiExternalLink /> صفحه
                       </a>
                     )}
-                    <button className="btn btn-danger btn-sm" onClick={() => remove(r)}>
-                      <FiTrash2 /> حذف
-                    </button>
+                    {canPublish && (
+                      <button className="btn btn-danger btn-sm" onClick={() => remove(r)}>
+                        <FiTrash2 /> حذف
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

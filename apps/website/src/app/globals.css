@@ -3156,3 +3156,24 @@ tr:last-child td { border-bottom: none; }
   .questionnaire-options.is-compact .questionnaire-option { min-height: 72px; font-size: 14px; }
   .questionnaire-actions .btn { flex: 1; min-width: 0; padding-inline: 16px; }
 }
+
+/* ---------- video player: quality menu (components/VideoPlayer.jsx) ---------- */
+.vp-quality { position: absolute; top: 10px; inset-inline-start: 10px; z-index: 2; }
+.vp-quality-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .25); background: rgba(0, 0, 0, .55); color: #fff; font: inherit; font-size: 12.5px;
+  cursor: pointer; backdrop-filter: blur(6px); direction: ltr;
+}
+.vp-quality-btn:hover, .vp-quality-btn[aria-expanded="true"] { background: rgba(0, 0, 0, .75); }
+.vp-quality-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.vp-quality-menu {
+  position: absolute; top: calc(100% + 6px); inset-inline-start: 0; min-width: 130px; margin: 0; padding: 6px; list-style: none;
+  border-radius: 12px; background: rgba(12, 14, 13, .92); border: 1px solid rgba(255, 255, 255, .14); backdrop-filter: blur(8px);
+  box-shadow: 0 14px 34px -14px rgba(0, 0, 0, .6);
+}
+.vp-quality-menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 34px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: transparent; color: #fff; font: inherit; font-size: 13px; cursor: pointer;
+}
+.vp-quality-menu button:hover, .vp-quality-menu button:focus-visible { background: rgba(255, 255, 255, .12); outline: none; }
+.vp-quality-menu button[aria-checked="true"] { color: var(--gold-light, #eccb6d); font-weight: 800; }

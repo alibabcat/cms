@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { prisma } from '../config.js'
 import { authRequired, adminOnly } from '../middleware/auth.js'
 import { normalizePhone } from '../services/ippanel.js'
+import { isPanelRole } from '../lib/roles.js'
 import { searchSsoAccounts, lookupSsoAccount, createSsoAccount } from '../services/sso.js'
 
 const router = Router()
@@ -221,7 +222,7 @@ router.get('/admin/sso-search', authRequired, adminOnly, async (req, res) => {
  */
 async function linkToSso(user, sub) {
   if (user.ssoId && (!sub || sub === user.ssoId)) return { user, outcome: 'already' }
-  if (user.role === 'ADMIN') throw Object.assign(new Error('حساب مدیر سایت به SSO متصل نمی‌شود'), { status: 400 })
+  if (isPanelRole(user.role)) throw Object.assign(new Error('حساب مدیر سایت به SSO متصل نمی‌شود'), { status: 400 })
 
   let target = sub
   let outcome = 'linked'

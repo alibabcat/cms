@@ -1,6 +1,7 @@
 import { normalizePhone } from '../services/ippanel.js'
 import { lookupSsoAccount, renameSsoAccount, ssoConfigured } from '../services/sso.js'
 import { readProfile, PROFILE_FIELDS } from '../services/panel.js'
+import { isPanelRole } from './roles.js'
 
 const BLANK_PROFILE = Object.fromEntries(PROFILE_FIELDS.map((f) => [f, '']))
 
@@ -17,7 +18,8 @@ const BLANK_PROFILE = Object.fromEntries(PROFILE_FIELDS.map((f) => [f, '']))
  */
 export async function withIdentity(row) {
   if (!row || row.isApiToken) return row
-  if (row.role === 'ADMIN' && !row.ssoId) return { ...row, phoneVerified: false }
+  // A panel account (admin or staff) has no SSO identity; its row is its identity.
+  if (isPanelRole(row.role) && !row.ssoId) return { ...row, phoneVerified: false }
 
   const identity = { id: row.id, ssoId: row.ssoId, role: row.role, createdAt: row.createdAt, name: '', phone: null, email: null, phoneVerified: false, ...BLANK_PROFILE }
   if (!row.ssoId || !ssoConfigured()) return identity

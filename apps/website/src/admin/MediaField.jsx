@@ -8,8 +8,9 @@ import { Input } from '@/components/ui/input'
  * A URL field with an upload button beside it, for the instructor and student forms.
  * `kind`: 'image' (5 MB), 'video' (mp4/webm) or 'captions' (.vtt); the last two are
  * checked by content on the server. Pasting a hosted URL works as well as uploading.
+ * `preview={false}` leaves out the image or video under the field (compact list rows).
  */
-export default function MediaField({ label, value, onChange, kind = 'image', hint }) {
+export default function MediaField({ label, value, onChange, kind = 'image', hint, preview = true }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const accept = kind === 'image' ? 'image/*' : kind === 'video' ? 'video/mp4,video/webm,.mp4,.webm' : '.vtt,text/vtt'
@@ -32,7 +33,7 @@ export default function MediaField({ label, value, onChange, kind = 'image', hin
 
   return (
     <div className="field">
-      <label>{label}</label>
+      {label && <label>{label}</label>}
       <div className="row" style={{ gap: 8, alignItems: 'stretch' }}>
         <Input value={value || ''} onChange={(e) => onChange(e.target.value)} placeholder="آدرس فایل یا بارگذاری" dir="ltr" style={{ flex: 1 }} />
         <label className="btn btn-outline btn-sm" style={{ cursor: busy ? 'wait' : 'pointer', whiteSpace: 'nowrap', margin: 0 }}>
@@ -42,10 +43,10 @@ export default function MediaField({ label, value, onChange, kind = 'image', hin
       </div>
       {hint && <small className="muted" style={{ fontSize: 12 }}>{hint}</small>}
       {error && <small style={{ color: 'var(--danger, #e5484d)', fontSize: 12 }}>{error}</small>}
-      {value && kind === 'image' && (
+      {preview && value && kind === 'image' && (
         <img src={value} alt="" style={{ marginTop: 8, borderRadius: 8, maxHeight: 110, border: '1px solid var(--border)' }} />
       )}
-      {value && kind === 'video' && (
+      {preview && value && kind === 'video' && (
         <video src={value} controls preload="metadata" style={{ marginTop: 8, borderRadius: 8, maxHeight: 160, maxWidth: '100%' }} />
       )}
     </div>

@@ -21,7 +21,9 @@ model User {
   password  String?
   // The account's OIDC subject in the KiaWosch SSO, which is the master account store.
   ssoId     String?   @unique
-  role      String    @default("USER") // "USER" or "ADMIN"
+  // "USER", "ADMIN", or a staff role from lib/roles.js ("EDITOR", "ANALYST"). A staff
+  // account signs in to /admin with `email` as its username and the bcrypt `password`.
+  role      String    @default("USER")
   createdAt DateTime  @default(now())
   nationalCode String?
   birthDate    String?
@@ -332,6 +334,11 @@ model Instructor {
   introVideoUrl      String   @default("")
   introVideoCover    String   @default("")
   introVideoCaptions String   @default("") // .vtt
+  // Other resolutions of the intro video: [{ quality: "720p", url }], best first.
+  introVideoSources  Json     @default("[]")
+  // «نمونه تدریس»: [{ title, videoUrl, coverUrl, sources }], and the gallery: [{ url, caption }].
+  teachingSamples    Json     @default("[]")
+  gallery            Json     @default("[]")
   // Display text for a TEACHER's class; no seats are counted here.
   scheduleText       String   @default("")
   classMode          String   @default("") // "in_person", "online", "hybrid" or ""
@@ -340,11 +347,75 @@ model Instructor {
   metaTitle          String   @default("")
   metaDescription    String   @default("")
   ogImage            String   @default("")
+  // A 3-5 second clip played in the picker when this teacher is selected (optional).
+  entryClipUrl       String   @default("")
+  // Questions about this teacher's class: [{ q, a }].
+  faqs               Json     @default("[]")
+  // Publishing goes draft → approved → published (lib/instructors.js workflowStatus):
+  // an admin approves, then publishes; editing an unpublished draft clears the approval.
   published          Boolean  @default(false)
+  approvedAt         DateTime?
+  approvedBy         String?
   sortOrder          Int      @default(0)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
   videos             StudentVideo[]
+  reviews            InstructorReview[]
+}
+
+// A written review of a teacher, entered by staff from a real student's feedback and
+// public only once PUBLISHED. The name shows only with the student's consent.
+model InstructorReview {
+  id           Int        @id @default(autoincrement())
+  instructorId Int
+  authorName   String
+  showName     Boolean    @default(false)
+  courseLabel  String     @default("")
+  text         String
+  status       String     @default("DRAFT") // DRAFT, APPROVED, PUBLISHED
+  sortOrder    Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  instructor   Instructor @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+
+  @@index([instructorId])
+}
+
+// Who changed what in the admin panel (AD-16): the actor's name as it was then.
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  actorId   Int?
+  actorName String
+  action    String   // e.g. "instructor.update", "instructor.publish"
+  entity    String   // "instructor", "student", "video", "review", "settings", "staff"
+  entityId  String   @default("")
+  summary   String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+}
+
+// One anonymous interaction on the course page or a profile, for the «الان وقتشه»
+// funnel (routes/analytics.js). No personal data: `visitorId` is a random id the
+// browser keeps, and nothing is recorded when the browser asks not to be tracked.
+model AnalyticsEvent {
+  id         Int      @id @default(autoincrement())
+  name       String   // lib/analytics.js EVENT_NAMES
+  visitorId  String
+  courseId   String   @default("")
+  instructor String   @default("") // slug
+  videoId    String   @default("")
+  device     String   @default("") // mobile, tablet, desktop
+  source     String   @default("") // utm_source, or "" when unknown
+  medium     String   @default("")
+  campaign   String   @default("")
+  path       String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([name, createdAt])
+  @@index([instructor, createdAt])
+  @@index([courseId, createdAt])
 }
 
 // A student whose experience is published as a testimonial, managed in /admin/students.
@@ -374,8 +445,15 @@ model StudentVideo {
   title        String      @default("")
   description  String      @default("")
   videoUrl     String
+  // Other resolutions of the video: [{ quality: "720p", url }], best first.
+  sources      Json        @default("[]")
   coverUrl     String      @default("")
   durationSec  Int?
+  // SV-13: a video that states a financial result. It can be published only with both
+  // the evidence (where the proof is kept; never public) and the risk note shown under it.
+  financialClaim Boolean   @default(false)
+  claimEvidence  String    @default("")
+  riskNote       String    @default("")
   featured     Boolean     @default(false)
   sortOrder    Int         @default(0)
   status       String      @default("DRAFT") // DRAFT, APPROVED, PUBLISHED

@@ -10,7 +10,7 @@
     "db:push": "node --env-file-if-exists=../../.env node_modules/prisma/build/index.js db push",
     "db:seed": "node --env-file-if-exists=../../.env prisma/seed.js",
     "sync:buyers": "node --env-file-if-exists=../../.env src/scripts/sync-buyer-profiles.js",
-    "test": "node --test test/erp-deposit.test.js test/sso-session.test.js test/erp-gatherings.test.js test/buyer-profile.test.js test/checkout-log.test.js test/crm-contact.test.js test/contact-sync.test.js test/questionnaire.test.js test/erp-pre-registration.test.js test/checkout-otp.test.js test/panel-handoff.test.js test/instructors.test.js test/storage.test.js"
+    "test": "node --test test/erp-deposit.test.js test/sso-session.test.js test/erp-gatherings.test.js test/buyer-profile.test.js test/checkout-log.test.js test/crm-contact.test.js test/contact-sync.test.js test/questionnaire.test.js test/erp-pre-registration.test.js test/checkout-otp.test.js test/panel-handoff.test.js test/instructors.test.js test/analytics.test.js test/storage.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1186.0",

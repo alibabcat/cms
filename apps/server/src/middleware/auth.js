@@ -124,3 +124,16 @@ export function adminOnly(req, res, next) {
   }
   next()
 }
+
+/**
+ * Lets through ADMIN and the staff roles given (lib/roles.js). Used after
+ * authRequired, on routes a staff account may use: content for an EDITOR, the
+ * report for an ANALYST.
+ */
+export function allowRoles(...roles) {
+  return (req, res, next) => {
+    const role = req.user?.role
+    if (role === 'ADMIN' || roles.includes(role)) return next()
+    return res.status(403).json({ message: 'دسترسی به این بخش برای حساب شما مجاز نیست' })
+  }
+}

@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, usePathname } from 'next/navigation'
+import { PanelRoleContext } from '@/admin/PanelRole.jsx'
 import { api, clearSession } from '@/lib/api.js'
 import NavLink from '@/components/NavLink.jsx'
 import {
@@ -21,10 +22,41 @@ import {
   FiVideo,
   FiAlertTriangle,
   FiClipboard,
+  FiBarChart2,
+  FiUserCheck,
 } from 'react-icons/fi'
+
+// Each page and who may open it (server lib/roles.js): an editor works on content, an
+// analyst reads the «الان وقتشه» report; the admin sees everything.
+const NAV = [
+  { href: '/admin', exact: true, Icon: FiGrid, label: 'داشبورد', roles: ['ADMIN'] },
+  { href: '/admin/articles', Icon: FiFileText, label: 'مقالات', roles: ['ADMIN'] },
+  { href: '/admin/orders', Icon: FiShoppingBag, label: 'سفارش‌ها', roles: ['ADMIN'] },
+  { href: '/admin/checkout-errors', Icon: FiAlertTriangle, label: 'خطاهای پرداخت', roles: ['ADMIN'] },
+  { href: '/admin/messages', Icon: FiMessageSquare, label: 'پیام‌ها', roles: ['ADMIN'] },
+  { href: '/admin/notifications', Icon: FiBell, label: 'اطلاعیه‌ها', roles: ['ADMIN'] },
+  { href: '/admin/instructors', Icon: FiAward, label: 'مدرسین', roles: ['ADMIN', 'EDITOR'] },
+  { href: '/admin/students', Icon: FiVideo, label: 'دانشجویان', roles: ['ADMIN', 'EDITOR'] },
+  { href: '/admin/instructor-report', Icon: FiBarChart2, label: 'گزارش الان وقتشه', roles: ['ADMIN', 'ANALYST'] },
+  { href: '/admin/questionnaires', Icon: FiClipboard, label: 'پرسشنامه‌ها', roles: ['ADMIN'] },
+  { href: '/admin/users', Icon: FiUsers, label: 'کاربران', roles: ['ADMIN'] },
+  { href: '/admin/staff', Icon: FiUserCheck, label: 'همکاران و تاریخچه', roles: ['ADMIN'] },
+  { href: '/admin/coupons', Icon: FiTag, label: 'کدهای تخفیف', roles: ['ADMIN'] },
+  { href: '/admin/settings', Icon: FiSettings, label: 'تنظیمات', roles: ['ADMIN'] },
+]
+const PANEL_ROLES = ['ADMIN', 'EDITOR', 'ANALYST']
+
+/** Whether `role` may open `path`: the most specific nav entry that covers it decides. */
+function mayOpen(role, path) {
+  const entry = NAV.filter((n) => (n.exact ? path === n.href : path === n.href || path.startsWith(`${n.href}/`)))
+    .sort((a, b) => b.href.length - a.href.length)[0]
+  return !entry || entry.roles.includes(role)
+}
 
 export default function AdminShell({ children }) {
   const router = useRouter()
+  const pathname = usePathname()
+  const [role, setRole] = useState(null)
   const [mobileOpen, setMobileOpen] = useState(false)
   // The session is an HttpOnly cookie the page cannot see, so the check runs
   // after mount; `authed` stays null until the server has answered.
@@ -38,7 +70,8 @@ export default function AdminShell({ children }) {
       try {
         const me = await api.get('/auth/me')
         if (cancelled) return
-        if (me.role === 'ADMIN') {
+        if (PANEL_ROLES.includes(me.role)) {
+          setRole(me.role)
           setAuthed(true)
           return
         }
@@ -57,6 +90,15 @@ export default function AdminShell({ children }) {
       cancelled = true
     }
   }, [router])
+
+  // A staff account that lands on a page it may not use goes to its first page.
+  useEffect(() => {
+    if (!role || mayOpen(role, pathname)) return
+    const first = NAV.find((n) => n.roles.includes(role))
+    if (first) router.replace(first.href)
+  }, [role, pathname, router])
+
+  const links = NAV.filter((n) => role && n.roles.includes(role))
 
   async function logout() {
     await clearSession()
@@ -111,42 +153,11 @@ export default function AdminShell({ children }) {
               </button>
             </div>
 
-            <NavLink href="/admin" exact onClick={() => setMobileOpen(false)}>
-              <FiGrid /> داشبورد
-            </NavLink>
-            <NavLink href="/admin/articles" onClick={() => setMobileOpen(false)}>
-              <FiFileText /> مقالات
-            </NavLink>
-            <NavLink href="/admin/orders" onClick={() => setMobileOpen(false)}>
-              <FiShoppingBag /> سفارش‌ها
-            </NavLink>
-            <NavLink href="/admin/checkout-errors" onClick={() => setMobileOpen(false)}>
-              <FiAlertTriangle /> خطاهای پرداخت
-            </NavLink>
-            <NavLink href="/admin/messages" onClick={() => setMobileOpen(false)}>
-              <FiMessageSquare /> پیام‌ها
-            </NavLink>
-            <NavLink href="/admin/notifications" onClick={() => setMobileOpen(false)}>
-              <FiBell /> اطلاعیه‌ها
-            </NavLink>
-            <NavLink href="/admin/instructors" onClick={() => setMobileOpen(false)}>
-              <FiAward /> مدرسین
-            </NavLink>
-            <NavLink href="/admin/students" onClick={() => setMobileOpen(false)}>
-              <FiVideo /> دانشجویان
-            </NavLink>
-            <NavLink href="/admin/questionnaires" onClick={() => setMobileOpen(false)}>
-              <FiClipboard /> پرسشنامه‌ها
-            </NavLink>
-            <NavLink href="/admin/users" onClick={() => setMobileOpen(false)}>
-              <FiUsers /> کاربران
-            </NavLink>
-            <NavLink href="/admin/coupons" onClick={() => setMobileOpen(false)}>
-              <FiTag /> کدهای تخفیف
-            </NavLink>
-            <NavLink href="/admin/settings" onClick={() => setMobileOpen(false)}>
-              <FiSettings /> تنظیمات
-            </NavLink>
+            {links.map(({ href, exact, Icon, label }) => (
+              <NavLink key={href} href={href} exact={exact} onClick={() => setMobileOpen(false)}>
+                <Icon /> {label}
+              </NavLink>
+            ))}
 
             <div style={{ marginTop: 'auto', paddingTop: 20, borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
               <NavLink href="/" style={{ fontSize: 13 }} onClick={() => setMobileOpen(false)}>
@@ -177,42 +188,11 @@ export default function AdminShell({ children }) {
           <span className="logo-badge" style={{ display: 'none' }}>ک</span>
           <span style={{ fontSize: 16 }}>پنل مدیریت</span>
         </div>
-        <NavLink href="/admin" exact>
-          <FiGrid /> داشبورد
-        </NavLink>
-        <NavLink href="/admin/articles">
-          <FiFileText /> مقالات
-        </NavLink>
-        <NavLink href="/admin/orders">
-          <FiShoppingBag /> سفارش‌ها
-        </NavLink>
-        <NavLink href="/admin/checkout-errors">
-          <FiAlertTriangle /> خطاهای پرداخت
-        </NavLink>
-        <NavLink href="/admin/messages">
-          <FiMessageSquare /> پیام‌ها
-        </NavLink>
-        <NavLink href="/admin/notifications">
-          <FiBell /> اطلاعیه‌ها
-        </NavLink>
-        <NavLink href="/admin/instructors">
-          <FiAward /> مدرسین
-        </NavLink>
-        <NavLink href="/admin/students">
-          <FiVideo /> دانشجویان
-        </NavLink>
-        <NavLink href="/admin/questionnaires">
-          <FiClipboard /> پرسشنامه‌ها
-        </NavLink>
-        <NavLink href="/admin/users">
-          <FiUsers /> کاربران
-        </NavLink>
-        <NavLink href="/admin/coupons">
-          <FiTag /> کدهای تخفیف
-        </NavLink>
-        <NavLink href="/admin/settings">
-          <FiSettings /> تنظیمات
-        </NavLink>
+        {links.map(({ href, exact, Icon, label }) => (
+          <NavLink key={href} href={href} exact={exact}>
+            <Icon /> {label}
+          </NavLink>
+        ))}
         <div style={{ marginTop: 'auto', paddingTop: 20 }}>
           <NavLink href="/" style={{ fontSize: 13 }}>
             <FiArrowRight /> بازگشت به سایت
@@ -224,7 +204,9 @@ export default function AdminShell({ children }) {
       </aside>
 
       <div className="admin-main">
-        {children}
+        <PanelRoleContext.Provider value={role}>
+          {mayOpen(role, pathname) ? children : null}
+        </PanelRoleContext.Provider>
       </div>
     </div>
   )

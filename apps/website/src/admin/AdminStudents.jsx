@@ -2,24 +2,37 @@
 
 import { Fragment, useEffect, useState } from 'react'
 import { api } from '@/lib/api.js'
-import { FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiVideo, FiChevronDown, FiChevronUp } from 'react-icons/fi'
+import { FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiVideo, FiChevronDown, FiChevronUp, FiDownload, FiAlertTriangle } from 'react-icons/fi'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import MediaField from '@/admin/MediaField.jsx'
+import VideoSourcesField from '@/admin/VideoSourcesField.jsx'
+import { usePanelRole } from '@/admin/PanelRole.jsx'
 
 // Students whose experience is published as a testimonial, and their videos. A video
 // appears on the site only when it AND its student are «منتشر شده»; on an instructor's
 // profile only when it is attributed to that instructor. The consent note stays here.
+// An editor saves drafts; approving and publishing is an admin's. A video that states a
+// financial result is published only with its evidence and a risk note (SV-13).
 
 const STATUS = { DRAFT: 'پیش‌نویس', APPROVED: 'تأیید شده', PUBLISHED: 'منتشر شده' }
 const statusBadge = (s) => <span className={`badge${s === 'PUBLISHED' ? '' : ' badge-gold'}`}>{STATUS[s] || s}</span>
 
 const emptyStudent = { name: '', photoUrl: '', showName: false, courseLabel: '', attendedAt: '', consentNote: '', status: 'DRAFT', sortOrder: 0 }
-const emptyVideo = { title: '', description: '', videoUrl: '', coverUrl: '', durationSec: '', instructorId: '', featured: false, sortOrder: 0, status: 'DRAFT' }
+const emptyVideo = { title: '', description: '', videoUrl: '', sources: [], coverUrl: '', durationSec: '', instructorId: '', featured: false, sortOrder: 0, status: 'DRAFT', financialClaim: false, claimEvidence: '', riskNote: '' }
 
-function StatusSelect({ value, onChange }) {
+/** An editor sees the status but cannot pick past draft; the server refuses it too. */
+function StatusSelect({ value, onChange, canPublish }) {
+  if (!canPublish) {
+    return (
+      <div>
+        {statusBadge(value)}
+        <small className="muted" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>تأیید و انتشار با مدیر است؛ ویرایش، مورد تأییدشده را به پیش‌نویس برمی‌گرداند.</small>
+      </div>
+    )
+  }
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className="btn btn-outline btn-sm" style={{ width: '100%' }}>
       {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -28,6 +41,7 @@ function StatusSelect({ value, onChange }) {
 }
 
 export default function AdminStudents() {
+  const { canPublish } = usePanelRole()
   const [students, setStudents] = useState(null)
   const [instructors, setInstructors] = useState([])
   const [editing, setEditing] = useState(null)
@@ -61,13 +75,15 @@ export default function AdminStudents() {
 
   async function saveStudent(e) {
     e.preventDefault()
-    const { id, videos, createdAt, updatedAt, ...body } = editing
+    const { id, videos, createdAt, updatedAt, status, ...rest } = editing
+    const body = canPublish ? { ...rest, status } : rest
     if (await run(() => (id ? api.put(`/students/${id}`, body) : api.post('/students', body)))) setEditing(null)
   }
 
   async function saveVideo(e) {
     e.preventDefault()
-    const { id, studentId, student, instructor, createdAt, updatedAt, ...body } = video
+    const { id, studentId, student, instructor, createdAt, updatedAt, status, ...rest } = video
+    const body = canPublish ? { ...rest, status } : rest
     const ok = await run(() => (id ? api.put(`/students/videos/${id}`, body) : api.post(`/students/${studentId}/videos`, body)))
     if (ok) {
       setOpen(studentId)
@@ -86,9 +102,16 @@ export default function AdminStudents() {
     <>
       <div className="row-between mb-2">
         <h2 style={{ fontSize: 24, fontWeight: 900 }}>دانشجویان و ویدئوهای تجربه</h2>
-        <button className="btn btn-gold btn-sm" onClick={() => { setVideo(null); setEditing({ ...emptyStudent }) }}>
-          <FiPlus /> دانشجوی جدید
-        </button>
+        <div className="row" style={{ gap: 8 }}>
+          {canPublish && (
+            <a className="btn btn-outline btn-sm" href="/api/students/admin/export" download>
+              <FiDownload /> خروجی اکسل
+            </a>
+          )}
+          <button className="btn btn-gold btn-sm" onClick={() => { setVideo(null); setEditing({ ...emptyStudent }) }}>
+            <FiPlus /> دانشجوی جدید
+          </button>
+        </div>
       </div>
       {error && <div className="alert alert-error">{error}</div>}
 
@@ -102,7 +125,7 @@ export default function AdminStudents() {
             </div>
             <div className="field">
               <label>وضعیت</label>
-              <StatusSelect value={editing.status} onChange={(v) => setEditing({ ...editing, status: v })} />
+              <StatusSelect value={editing.status} canPublish={canPublish} onChange={(v) => setEditing({ ...editing, status: v })} />
             </div>
           </div>
           <div className="field-row">
@@ -137,6 +160,7 @@ export default function AdminStudents() {
             {video.id ? 'ویرایش ویدئو' : 'افزودن ویدئو'} — {students?.find((s) => s.id === video.studentId)?.name}
           </h3>
           <MediaField label="ویدئو *" kind="video" value={video.videoUrl} onChange={(v) => setVideo({ ...video, videoUrl: v })} hint="mp4 یا webm، حداکثر ۱۵۰ مگابایت؛ یا آدرس فایل میزبانی‌شده." />
+          <VideoSourcesField value={video.sources} onChange={(sources) => setVideo({ ...video, sources })} />
           <div className="field-row">
             <MediaField label="کاور" value={video.coverUrl} onChange={(v) => setVideo({ ...video, coverUrl: v })} />
             <div className="field">
@@ -165,7 +189,7 @@ export default function AdminStudents() {
           <div className="field-row">
             <div className="field">
               <label>وضعیت</label>
-              <StatusSelect value={video.status} onChange={(v) => setVideo({ ...video, status: v })} />
+              <StatusSelect value={video.status} canPublish={canPublish} onChange={(v) => setVideo({ ...video, status: v })} />
             </div>
             <div className="field">
               <label>ترتیب</label>
@@ -176,9 +200,27 @@ export default function AdminStudents() {
             <Checkbox id="video-featured" checked={video.featured} onCheckedChange={(v) => setVideo({ ...video, featured: v === true })} />
             ویدئوی شاخص (اول نمایش داده شود)
           </Label>
-          <p className="muted" style={{ fontSize: 12.5, marginBottom: 14 }}>
-            ادعای سود باید مستند و همراه توضیح ریسک باشد؛ تضمین سود نمایش داده نشود.
-          </p>
+          <div className="card" style={{ padding: 12, marginBottom: 14, background: 'var(--bg-2)' }}>
+            <Label htmlFor="video-claim" className="row" style={{ gap: 8, fontSize: 14, cursor: 'pointer' }}>
+              <Checkbox id="video-claim" checked={video.financialClaim} onCheckedChange={(v) => setVideo({ ...video, financialClaim: v === true })} />
+              <span><FiAlertTriangle style={{ verticalAlign: -2, color: 'var(--gold)' }} /> در این ویدئو به نتیجه مالی (سود، درآمد، بازده) اشاره می‌شود</span>
+            </Label>
+            {video.financialClaim && (
+              <>
+                <div className="field" style={{ marginTop: 12 }}>
+                  <label>مستندات ادعا * (فقط برای مدیر؛ در سایت نمایش داده نمی‌شود)</label>
+                  <Textarea style={{ minHeight: 60 }} value={video.claimEvidence} onChange={setV('claimEvidence')} placeholder="مثلاً: صورتحساب کارگزاری، پرونده شماره ...، بررسی‌شده توسط ..." />
+                </div>
+                <div className="field">
+                  <label>توضیح ریسک * (زیر ویدئو در سایت نمایش داده می‌شود)</label>
+                  <Textarea style={{ minHeight: 60 }} value={video.riskNote} onChange={setV('riskNote')} placeholder="نتایج این دانشجو به شرایط خود او بستگی دارد؛ معامله در بازار مالی همراه با ریسک است و سودی تضمین نمی‌شود." />
+                </div>
+              </>
+            )}
+            <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>
+              ویدئوی دارای ادعای مالی بدون مستندات و توضیح ریسک منتشر نمی‌شود؛ عنوان و توضیح هیچ ویدئویی نباید سود را تضمین کند.
+            </p>
+          </div>
           <div className="row">
             <button className="btn btn-gold" disabled={saving}><FiCheck /> {saving ? 'در حال ذخیره...' : 'ذخیره ویدئو'}</button>
             <button type="button" className="btn btn-outline" onClick={() => setVideo(null)}><FiX /> انصراف</button>
@@ -222,7 +264,9 @@ export default function AdminStudents() {
                       <button className="btn btn-outline btn-sm" onClick={() => { setVideo(null); setEditing({ ...emptyStudent, ...s }) }}>
                         <FiEdit2 /> ویرایش
                       </button>
-                      <button className="btn btn-danger btn-sm" onClick={() => removeStudent(s)}><FiTrash2 /> حذف</button>
+                      {(canPublish || s.status === 'DRAFT') && (
+                        <button className="btn btn-danger btn-sm" onClick={() => removeStudent(s)}><FiTrash2 /> حذف</button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -230,6 +274,7 @@ export default function AdminStudents() {
                   <tr key={`v${v.id}`} style={{ background: 'var(--bg-2)' }}>
                     <td colSpan={2} style={{ paddingInlineStart: 28 }}>
                       <FiVideo /> {v.title || 'بدون عنوان'} {v.featured && <span className="badge badge-gold">شاخص</span>}
+                      {v.financialClaim && <span className="badge badge-gold" title="ادعای مالی">ادعای مالی</span>}
                     </td>
                     <td style={{ fontSize: 12.5 }}>{v.instructor?.name || 'بدون مدرس'}</td>
                     <td style={{ fontSize: 12.5 }}>ترتیب {v.sortOrder}</td>
@@ -239,7 +284,9 @@ export default function AdminStudents() {
                         <button className="btn btn-outline btn-sm" onClick={() => { setEditing(null); setVideo({ ...emptyVideo, ...v, instructorId: v.instructorId ?? '', durationSec: v.durationSec ?? '' }) }}>
                           <FiEdit2 /> ویرایش
                         </button>
-                        <button className="btn btn-danger btn-sm" onClick={() => removeVideo(v)}><FiTrash2 /></button>
+                        {(canPublish || v.status === 'DRAFT') && (
+                          <button className="btn btn-danger btn-sm" onClick={() => removeVideo(v)} aria-label="حذف ویدئو"><FiTrash2 /></button>
+                        )}
                       </div>
                     </td>
                   </tr>

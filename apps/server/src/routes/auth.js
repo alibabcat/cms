@@ -1,6 +1,8 @@
 import { Router } from 'express'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import jwt from 'jsonwebtoken'
+import bcrypt from 'bcryptjs'
+import { STAFF_ROLES } from '../lib/roles.js'
 import { prisma, JWT_SECRET, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_ACCOUNT_EMAIL } from '../config.js'
 import { authRequired, adminOnly, isIpAllowed, getClientIp, sessionUser } from '../middleware/auth.js'
 import { lookupTradeProfile } from '../services/tradeProfile.js'
@@ -98,6 +100,14 @@ router.post('/admin-login', async (req, res) => {
   const okUser = secretEquals(username, ADMIN_USERNAME)
   const okPass = secretEquals(password, ADMIN_PASSWORD)
   if (!okUser || !okPass) {
+    // Not the .env admin: a staff account (routes/staff.js), by its username and bcrypt
+    // password. A disabled account has its role taken back to USER, so it is not found.
+    const staff = await prisma.user.findFirst({ where: { email: username.toLowerCase(), role: { in: STAFF_ROLES }, password: { not: null } } })
+    if (staff && (await bcrypt.compare(password, staff.password))) {
+      adminLoginAttempts.delete(ip)
+      setSessionCookies(res, staff)
+      return res.json({ user: publicUser(staff) })
+    }
     noteFailedLogin(ip)
     return res.status(401).json({ message: 'نام کاربری یا رمز عبور اشتباه است' })
   }

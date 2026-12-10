@@ -24,6 +24,11 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
+import FaqField from '@/admin/FaqField.jsx'
+import { parsePickerSettings } from '@/components/instructors/labels.js'
+
+// Addresses, keys and SDK errors read left to right in a fixed-width font; Persian text does not.
+const isLatin = (text) => /^[\x20-\x7E]*$/.test(String(text || ''))
 
 export default function AdminSettings() {
   const [activeTab, setActiveTab] = useState('general')
@@ -115,6 +120,10 @@ export default function AdminSettings() {
     }
   }
 
+  // «الان وقتشه» picker settings: one JSON value (server lib/picker-settings.js).
+  const picker = parsePickerSettings(settings.instructorPicker, { keepIncomplete: true })
+  const setPicker = (patch) => setSettings({ ...settings, instructorPicker: JSON.stringify({ ...picker, ...patch }) })
+
   function copyToClipboard(text) {
     navigator.clipboard.writeText(text)
     setCopySuccess('کپی شد!')
@@ -124,6 +133,7 @@ export default function AdminSettings() {
   const tabs = [
     { id: 'general', label: 'عمومی و سئو', Icon: FiGlobe },
     { id: 'contact', label: 'اطلاعات تماس', Icon: FiPhone },
+    { id: 'picker', label: 'بخش انتخاب مدرس', Icon: FiSliders },
     { id: 'payment', label: 'درگاه پرداخت زیبال', Icon: FiCreditCard },
     { id: 'sms', label: 'سامانه پیامک و OTP', Icon: FiMessageSquare },
     { id: 'security', label: 'امنیت و IP مجاز', Icon: FiShield },
@@ -309,6 +319,60 @@ export default function AdminSettings() {
               placeholder="https://wa.me/989120000000"
             />
           </div>
+
+          <button className="btn btn-gold" disabled={saving}>
+            <FiCheck /> {saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات'}
+          </button>
+        </form>
+      )}
+
+      {/* «الان وقتشه» picker: texts, effects, sound, order and FAQ (AD-11, AD-05, LP-13) */}
+      {activeTab === 'picker' && (
+        <form onSubmit={saveSettings} className="card" style={{ maxWidth: 720, textAlign: 'right' }}>
+          <h3 style={{ marginBottom: 18, fontSize: 17, color: 'var(--gold)' }}>بخش «الان وقتشه» در صفحه دوره</h3>
+
+          <div className="field-row">
+            <div className="field">
+              <label>بالای عنوان</label>
+              <Input value={picker.eyebrow} onChange={(e) => setPicker({ eyebrow: e.target.value })} placeholder="الان وقتشه" />
+            </div>
+            <div className="field">
+              <label>عنوان</label>
+              <Input value={picker.title} onChange={(e) => setPicker({ title: e.target.value })} placeholder="خالی: «۹ نگاه، یک متد» با تعداد مدرسین" />
+            </div>
+          </div>
+          <div className="field">
+            <label>زیرعنوان</label>
+            <Input value={picker.subtitle} onChange={(e) => setPicker({ subtitle: e.target.value })} placeholder="مدرس خودت رو انتخاب کن" />
+          </div>
+
+          <div className="field">
+            <label>ترتیب نمایش مدرسین</label>
+            <select value={picker.order} onChange={(e) => setPicker({ order: e.target.value })} className="btn btn-outline btn-sm" style={{ width: '100%' }}>
+              <option value="fixed">ثابت (ترتیب تعیین‌شده در صفحه مدرسین)</option>
+              <option value="rotate">چرخشی (هر روز یک جایگاه جابه‌جا می‌شود تا هیچ مدرسی همیشه اول نباشد)</option>
+            </select>
+          </div>
+
+          <Label htmlFor="picker-effects" className="row" style={{ gap: 10, fontSize: 14, marginBottom: 12, cursor: 'pointer' }}>
+            <Checkbox id="picker-effects" checked={picker.effects} onCheckedChange={(v) => setPicker({ effects: v === true })} />
+            افکت‌های حرکتی (خاموش = حالت ساده برای همه؛ تنظیم «کاهش حرکت» سیستم کاربر همیشه رعایت می‌شود)
+          </Label>
+          <Label htmlFor="picker-clips" className="row" style={{ gap: 10, fontSize: 14, marginBottom: 12, cursor: 'pointer' }}>
+            <Checkbox id="picker-clips" checked={picker.entryClips} onCheckedChange={(v) => setPicker({ entryClips: v === true })} />
+            پخش کلیپ کوتاه ورود مدرس منتخب (بی‌صدا؛ فقط برای مدرسی که کلیپ دارد)
+          </Label>
+          <Label htmlFor="picker-sound" className="row" style={{ gap: 10, fontSize: 14, marginBottom: 18, cursor: 'pointer' }}>
+            <Checkbox id="picker-sound" checked={picker.sound} onCheckedChange={(v) => setPicker({ sound: v === true })} />
+            نمایش دکمه صدا (صدا همیشه خاموش شروع می‌شود و فقط با انتخاب کاربر روشن می‌شود)
+          </Label>
+
+          <FaqField
+            label="پرسش‌های متداول انتخاب مدرس"
+            value={picker.faqs}
+            onChange={(faqs) => setPicker({ faqs })}
+            hint="زیر بخش انتخاب مدرس در صفحه دوره نمایش داده می‌شود؛ فقط پاسخ‌های تأییدشده وارد شود."
+          />
 
           <button className="btn btn-gold" disabled={saving}>
             <FiCheck /> {saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات'}
@@ -598,7 +662,7 @@ export default function AdminSettings() {
                     ].map(([label, value]) => (
                       <tr key={label}>
                         <td style={{ fontSize: 13 }}>{label}</td>
-                        <td dir="ltr" style={{ fontFamily: 'monospace', fontSize: 12.5, textAlign: 'left' }}>
+                        <td dir={isLatin(value) ? 'ltr' : 'rtl'} style={{ ...(isLatin(value) ? { fontFamily: 'monospace' } : {}), fontSize: 12.5, textAlign: 'left' }}>
                           {value || <span className="muted">—</span>}
                         </td>
                       </tr>
@@ -618,13 +682,21 @@ export default function AdminSettings() {
                   {storageTest.steps?.length > 0 && (
                     <ul style={{ marginTop: 8, listStyle: 'none', padding: 0, fontSize: 13.5, lineHeight: 2 }}>
                       {storageTest.steps.map((st) => (
-                        <li key={st.id}>
-                          {st.ok ? <FiCheck style={{ verticalAlign: -2 }} /> : <FiX style={{ verticalAlign: -2 }} />} {st.label}{' '}
-                          <span className="muted" style={{ fontSize: 12 }}>({st.ms} ms)</span>
-                          {st.hint && <div style={{ fontSize: 13 }}>{st.hint}</div>}
-                          {st.detail && (
-                            <div dir="ltr" style={{ fontFamily: 'monospace', fontSize: 12, textAlign: 'left', opacity: 0.85 }}>{st.detail}</div>
-                          )}
+                        <li key={st.id} style={{ marginBottom: 6 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            {st.ok ? <FiCheck /> : <FiX />}
+                            <span>{st.label}</span>
+                            <span className="muted" style={{ fontSize: 12 }} dir="ltr">{st.ms} ms</span>
+                            {st.detail && (
+                              <span
+                                dir={isLatin(st.detail) ? 'ltr' : 'rtl'}
+                                style={{ ...(isLatin(st.detail) ? { fontFamily: 'monospace' } : {}), fontSize: 12, opacity: 0.85, marginInlineStart: 'auto' }}
+                              >
+                                {st.detail}
+                              </span>
+                            )}
+                          </div>
+                          {st.hint && <div style={{ fontSize: 13, marginInlineStart: 22 }}>{st.hint}</div>}
                         </li>
                       ))}
                     </ul>

@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken'
 import { JWT_SECRET, CLIENT_URL } from '../config.js'
 import { ssoSessionActive } from '../services/sso.js'
+import { isPanelRole } from './roles.js'
 
 /**
  * This site's session: a signed JWT in an HttpOnly cookie, never in localStorage.
@@ -99,7 +100,8 @@ let warnedNoSid = false
  */
 export async function ssoSignInAlive(req, user, payload) {
   const idToken = readCookie(req, SSO_ID_TOKEN_COOKIE)
-  if (!idToken) return user.role === 'ADMIN' || (payload?.via === 'otp' && user.role !== 'ADMIN')
+  // A panel account (the admin, or a staff account) signs in with a password, not the SSO.
+  if (!idToken) return isPanelRole(user.role) || (payload?.via === 'otp' && !isPanelRole(user.role))
   const claims = idTokenClaims(idToken)
   if (!claims?.sub || (user.ssoId && claims.sub !== user.ssoId)) return false
   if (!claims.sid) {

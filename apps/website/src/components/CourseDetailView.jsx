@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { trackOnce } from '@/lib/track.js'
 import { toman, depositWords } from '@/lib/api.js'
 import CoursePackage from '@/components/CoursePackage.jsx'
 import ConsultButton from '@/components/ConsultButton.jsx'
@@ -29,7 +30,13 @@ import {
 } from 'react-icons/fi'
 import Image from 'next/image'
 
-export default function CourseDetailView({ course, teachers = [], mentors = [] }) {
+export default function CourseDetailView({ course, teachers = [], mentors = [], pickerSettings }) {
+  // The top of the «الان وقتشه» funnel (BI-01), on courses that have teachers to choose.
+  const hasTeachers = teachers.length > 0
+  useEffect(() => {
+    if (hasTeachers) trackOnce(`course:${course.id}`, 'course_view', { courseId: String(course.id) })
+  }, [hasTeachers, course.id])
+
   const [openChapter, setOpenChapter] = useState(0) // Default open first chapter
   const [openFaq, setOpenFaq] = useState(null)
 
@@ -92,7 +99,7 @@ export default function CourseDetailView({ course, teachers = [], mentors = [] }
       </section>
 
       {/* «الان وقتشه»: choose your teacher, when the course has teachers in /admin/instructors. */}
-      {teachers.length > 0 && <InstructorPicker course={course} teachers={teachers} mentors={mentors} />}
+      {teachers.length > 0 && <InstructorPicker course={course} teachers={teachers} mentors={mentors} settings={pickerSettings} />}
 
       {/* 2. Main Responsive Content Grid */}
       <section className="section" style={{ paddingTop: 32 }}>

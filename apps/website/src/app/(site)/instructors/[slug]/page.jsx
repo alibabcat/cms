@@ -1,18 +1,49 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { FiArrowRight, FiCalendar, FiMapPin, FiUser, FiAward } from 'react-icons/fi'
-import { getInstructorBySlug } from '@/lib/instructors.js'
+import {
+  FiArrowRight,
+  FiArrowLeft,
+  FiCalendar,
+  FiMapPin,
+  FiUser,
+  FiAward,
+  FiTrendingUp,
+  FiBookOpen,
+  FiPlayCircle,
+  FiCompass,
+  FiFeather,
+  FiCheckCircle,
+  FiStar,
+  FiUsers,
+  FiVideo,
+  FiShield,
+  FiImage,
+  FiHelpCircle,
+  FiMessageCircle,
+  FiPhoneCall,
+  FiEye,
+} from 'react-icons/fi'
+import { getInstructorBySlug, getInstructorPreview, getCourseInstructors } from '@/lib/instructors.js'
 import { getCourses } from '@/lib/courses.js'
 import VideoPlayer from '@/components/VideoPlayer.jsx'
 import ChooseInstructorButton from '@/components/instructors/ChooseInstructorButton.jsx'
+import CopyLinkButton from '@/components/instructors/CopyLinkButton.jsx'
+import AddToCompareButton from '@/components/instructors/AddToCompareButton.jsx'
+import ConsultRequestForm from '@/components/instructors/ConsultRequestForm.jsx'
+import ProfileTracker from '@/components/instructors/ProfileTracker.jsx'
 import { CLASS_MODE_LABEL, cardImage, formatDuration } from '@/components/instructors/labels.js'
 import '@/components/instructors/instructors.css'
 
 // One «الان وقتشه» instructor, from /admin/instructors. Rendered per request like the
 // rest of the site; only a published instructor and published student videos show.
+// Laid out as the wireframe's «پروفایل اختصاصی» (03): back to the picker; portrait,
+// name, summary and the choose button; the intro video; bio, resume and awards; teaching
+// sample and gallery; this teacher's student videos; the class schedule; and the choose
+// button again. A mentor's page lists the teachers they supervise instead of a class.
 
 const SITE_URL = process.env.SITE_URL || 'http://localhost:4630'
 const absolute = (url) => (!url ? undefined : /^https?:\/\//.test(url) ? url : `${SITE_URL}${url.startsWith('/') ? '' : '/'}${url}`)
+const fa = (n) => Number(n || 0).toLocaleString('fa-IR')
 
 /** The course this instructor's choose button registers for: the first one still on sale. */
 async function courseFor(instructor) {
@@ -22,10 +53,27 @@ async function courseFor(instructor) {
   return linked.find((c) => !c.soldOut) || linked[0] || null
 }
 
-export async function generateMetadata({ params }) {
+/**
+ * The instructor the page shows. `?preview=1` from the panel (AD-12) shows any
+ * instructor, published or not, to a signed-in panel account; anyone else gets the
+ * public page, as if the parameter were not there.
+ */
+async function load(slug, searchParams) {
+  const wantsPreview = (await searchParams)?.preview === '1'
+  if (wantsPreview) {
+    const preview = await getInstructorPreview(slug)
+    if (preview) return { instructor: preview, preview: true }
+  }
+  return { instructor: await getInstructorBySlug(slug), preview: false }
+}
+
+const STATUS_LABEL = { DRAFT: 'پیش‌نویس', APPROVED: 'تأییدشده، منتشرنشده', PUBLISHED: 'منتشر شده' }
+
+export async function generateMetadata({ params, searchParams }) {
   const { slug } = await params
-  const i = await getInstructorBySlug(slug)
+  const { instructor: i, preview } = await load(slug, searchParams)
   if (!i) return { title: 'مدرس یافت نشد' }
+  if (preview) return { title: `پیش‌نمایش: ${i.name}`, robots: { index: false, follow: false } }
   const title = i.metaTitle || (i.title ? `${i.name} | ${i.title}` : i.name)
   const description = i.metaDescription || i.summary || undefined
   const image = i.ogImage || i.portraitUrl
@@ -37,12 +85,15 @@ export async function generateMetadata({ params }) {
   }
 }
 
-function Section({ title, children }) {
+function Section({ icon: Icon, title, children, id }) {
   return (
-    <div className="course-section-card inst-section">
-      <h2>{title}</h2>
+    <section className="pf-section" id={id}>
+      <h2 className="pf-section-title">
+        <span className="pf-section-icon" aria-hidden="true"><Icon /></span>
+        {title}
+      </h2>
       {children}
-    </div>
+    </section>
   )
 }
 
@@ -50,20 +101,56 @@ function Paragraphs({ text }) {
   return String(text || '')
     .split(/\n\s*\n/)
     .filter((p) => p.trim())
-    .map((p, i) => <p key={i} style={{ lineHeight: 2, whiteSpace: 'pre-line', marginBottom: 10 }}>{p}</p>)
+    .map((p, i) => <p key={i} className="pf-text">{p}</p>)
 }
 
-export default async function InstructorPage({ params }) {
+/** Another instructor of the course, as a small linked card. */
+function PersonCard({ person, label }) {
+  const img = cardImage(person)
+  return (
+    <Link href={`/instructors/${person.slug}`} className="pf-person">
+      <span className="pf-person-img">{img ? <img src={img} alt="" loading="lazy" /> : <FiUser />}</span>
+      <span className="pf-person-body">
+        {label && <small>{label}</small>}
+        <strong>{person.name}</strong>
+        {person.title && <em>{person.title}</em>}
+      </span>
+      <FiArrowLeft className="pf-person-go" aria-hidden="true" />
+    </Link>
+  )
+}
+
+export default async function InstructorPage({ params, searchParams }) {
   const { slug } = await params
-  const instructor = await getInstructorBySlug(slug)
+  const { instructor, preview } = await load(slug, searchParams)
   if (!instructor) notFound()
   const course = await courseFor(instructor)
   const isTeacher = instructor.type === 'TEACHER'
   const videos = instructor.videos || []
+  const samples = Array.isArray(instructor.teachingSamples) ? instructor.teachingSamples : []
+  const gallery = Array.isArray(instructor.gallery) ? instructor.gallery : []
+  // The rest of the course's line-up: the mentor for a teacher, the teachers for a mentor.
+  const lineup = course ? await getCourseInstructors(course.id).catch(() => ({ mentors: [], teachers: [] })) : { mentors: [], teachers: [] }
+  const mentors = lineup.mentors.filter((m) => m.slug !== instructor.slug)
+  const teachers = lineup.teachers.filter((t) => t.slug !== instructor.slug)
+  const portrait = instructor.portraitUrl || cardImage(instructor)
+  const mode = CLASS_MODE_LABEL[instructor.classMode]
+  const hasCredentials = instructor.education?.length > 0 || instructor.achievements?.length > 0
+  const reviews = instructor.reviews || []
+  const faqs = instructor.faqs || []
+  const tracking = (videoId) => (preview ? undefined : { videoId, instructor: instructor.slug, ...(course ? { courseId: String(course.id) } : {}) })
 
-  const jsonLd = {
-    '@context': 'https://schema.org',
+  const stats = [
+    instructor.marketExperience && { icon: FiTrendingUp, label: 'سابقه بازار', value: instructor.marketExperience },
+    instructor.teachingExperience && { icon: FiBookOpen, label: 'سابقه تدریس', value: instructor.teachingExperience },
+    videos.length > 0 && { icon: FiVideo, label: 'تجربه دانشجویان', value: `${fa(videos.length)} ویدئو` },
+    !isTeacher && teachers.length > 0 && { icon: FiUsers, label: 'مدرسین زیر نظر', value: `${fa(teachers.length)} مدرس` },
+    isTeacher && mode && { icon: FiMapPin, label: 'نوع کلاس', value: mode },
+  ].filter(Boolean)
+
+  const person = {
     '@type': 'Person',
+    '@id': `${SITE_URL}/instructors/${instructor.slug}#person`,
     name: instructor.name,
     jobTitle: instructor.title || undefined,
     description: instructor.summary || undefined,
@@ -71,116 +158,277 @@ export default async function InstructorPage({ params }) {
     url: `${SITE_URL}/instructors/${instructor.slug}`,
     worksFor: { '@type': 'EducationalOrganization', name: 'مؤسسه آموزشی کیاوش', url: SITE_URL },
   }
+  // The intro video (SEO-06), only with what a VideoObject needs to be valid: a
+  // thumbnail and the file. The date is when the profile was last changed.
+  const introVideo = instructor.introVideoUrl && instructor.introVideoCover && instructor.updatedAt
+    ? {
+        '@type': 'VideoObject',
+        name: `معرفی ${instructor.name}`,
+        description: instructor.summary || `ویدئوی معرفی ${instructor.name}`,
+        thumbnailUrl: absolute(instructor.introVideoCover),
+        contentUrl: absolute(instructor.introVideoUrl),
+        uploadDate: instructor.updatedAt,
+        inLanguage: 'fa',
+        about: { '@id': person['@id'] },
+      }
+    : null
+  const jsonLd = { '@context': 'https://schema.org', '@graph': [person, introVideo].filter(Boolean) }
 
   return (
-    <section className="section" style={{ paddingTop: 28 }}>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
-      <div className="container">
-        {course && (
-          <Link href={`/courses/${course.slug}#instructors`} className="btn btn-outline btn-sm" style={{ marginBottom: 16 }}>
-            <FiArrowRight /> بازگشت به انتخاب مدرس
-          </Link>
+    <div className="pf">
+      {!preview && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />}
+      <ProfileTracker instructor={instructor.slug} courseId={course?.id} preview={preview} />
+      {preview && (
+        <div className="pf-preview-bar" role="status">
+          <FiEye /> پیش‌نمایش پنل مدیریت — وضعیت: <strong>{STATUS_LABEL[instructor.status] || instructor.status}</strong>. این نسخه برای عموم نمایش داده نمی‌شود مگر منتشر شده باشد.
+        </div>
+      )}
+
+      {/* Back to the picker; portrait, name, summary and the choose button */}
+      <header className={`pf-hero${isTeacher ? '' : ' is-mentor'}`}>
+        <div className="container">
+          {course && (
+            <Link href={`/courses/${course.slug}#instructors`} className="pf-back">
+              <FiArrowRight /> {isTeacher ? 'بازگشت به انتخاب مدرس' : course.title}
+            </Link>
+          )}
+          <div className="pf-hero-grid">
+            <div className="pf-portrait">
+              <div className="pf-portrait-frame">
+                {portrait ? <img src={portrait} alt={`تصویر ${instructor.name}`} /> : <span className="pf-portrait-empty"><FiUser /></span>}
+              </div>
+              <span className="pf-portrait-tag">{isTeacher ? <><FiAward /> مدرس منتخب</> : <><FiShield /> ناظر آموزشی</>}</span>
+            </div>
+
+            <div className="pf-hero-text">
+              <span className={`pf-badge${isTeacher ? '' : ' is-gold'}`}>
+                {isTeacher ? <><FiStar /> مدرس دوره</> : <><FiShield /> مدرس ناظر دوره</>}
+              </span>
+              <h1 className="pf-name">{instructor.name}</h1>
+              {instructor.title && <p className="pf-role">{instructor.title}</p>}
+              {instructor.summary && <p className="pf-summary">{instructor.summary}</p>}
+              {instructor.styleTraits?.length > 0 && (
+                <ul className="pf-traits" aria-label="سبک تدریس">{instructor.styleTraits.map((t) => <li key={t}>{t}</li>)}</ul>
+              )}
+              <div className="pf-hero-cta">
+                {isTeacher ? (
+                  <ChooseInstructorButton course={course} instructor={instructor} label="انتخاب این مدرس" />
+                ) : (
+                  course && (
+                    <Link href={`/courses/${course.slug}#instructors`} className="btn btn-gold btn-matte">
+                      انتخاب مدرس دوره <FiArrowLeft />
+                    </Link>
+                  )
+                )}
+                {isTeacher && course && !course.soldOut && <AddToCompareButton courseId={course.id} slug={instructor.slug} />}
+                <CopyLinkButton className="btn btn-outline" />
+              </div>
+            </div>
+          </div>
+
+          {stats.length > 0 && (
+            <dl className="pf-stats">
+              {stats.map(({ icon: Icon, label, value }) => (
+                <div key={label} className="pf-stat">
+                  <span className="pf-stat-icon" aria-hidden="true"><Icon /></span>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      </header>
+
+      <div className="container pf-main">
+        {/* Intro video, full width; plays only when asked */}
+        {instructor.introVideoUrl && (
+          <Section icon={FiPlayCircle} title="ویدئوی معرفی" id="intro">
+            <VideoPlayer
+              src={instructor.introVideoUrl}
+              sources={instructor.introVideoSources}
+              poster={instructor.introVideoCover}
+              captions={instructor.introVideoCaptions}
+              title={`معرفی ${instructor.name}`}
+              className="pf-video"
+              track={tracking(`intro:${instructor.slug}`)}
+            />
+          </Section>
         )}
 
-        <div className="inst-hero">
-          <div>
-            {!isTeacher && <span className="ip-eyebrow"><FiAward /> مدرس ناظر دوره</span>}
-            <h1 className="ip-name" style={{ fontSize: 'clamp(26px, 4vw, 38px)' }}>{instructor.name}</h1>
-            {instructor.title && <p className="ip-role">{instructor.title}</p>}
-            {instructor.summary && <p className="ip-summary">{instructor.summary}</p>}
-            <div className="ip-meta">
-              {instructor.marketExperience && <span>سابقه بازار: {instructor.marketExperience}</span>}
-              {instructor.teachingExperience && <span>سابقه تدریس: {instructor.teachingExperience}</span>}
-            </div>
-            {isTeacher && (
-              <div className="inst-cta">
-                <ChooseInstructorButton course={course} instructor={instructor} label="انتخاب این مدرس" />
+        {/* Full bio | resume | credentials and awards */}
+        {(instructor.bio || instructor.journey || instructor.teachingStyle || hasCredentials) && (
+          <div className={`pf-about${hasCredentials ? '' : ' is-single'}`}>
+            {(instructor.bio || instructor.journey || instructor.teachingStyle) && (
+              <Section icon={FiUser} title="بیوگرافی کامل">
+                <Paragraphs text={instructor.bio} />
+                {instructor.journey && (
+                  <div className="pf-sub">
+                    <h3><FiCompass aria-hidden="true" /> مسیر آشنایی با پاندولیسم</h3>
+                    <div className="pf-journey"><Paragraphs text={instructor.journey} /></div>
+                  </div>
+                )}
+                {instructor.teachingStyle && (
+                  <div className="pf-sub">
+                    <h3><FiFeather aria-hidden="true" /> فلسفه و سبک تدریس</h3>
+                    <blockquote className="pf-quote"><Paragraphs text={instructor.teachingStyle} /></blockquote>
+                  </div>
+                )}
+              </Section>
+            )}
+            {hasCredentials && (
+              <div className="pf-about-side">
+                {instructor.education?.length > 0 && (
+                  <Section icon={FiBookOpen} title="رزومه و سوابق">
+                    <ul className="pf-checks">{instructor.education.map((t) => <li key={t}><FiCheckCircle aria-hidden="true" /> {t}</li>)}</ul>
+                  </Section>
+                )}
+                {instructor.achievements?.length > 0 && (
+                  <Section icon={FiAward} title="مدارک و افتخارات">
+                    <ul className="pf-awards">{instructor.achievements.map((t) => <li key={t}><FiAward aria-hidden="true" /> {t}</li>)}</ul>
+                  </Section>
+                )}
               </div>
             )}
           </div>
-          <div className="ip-portrait">
-            <div className="ip-portrait-inner">
-              {instructor.portraitUrl || cardImage(instructor) ? (
-                <img src={instructor.portraitUrl || cardImage(instructor)} alt={`تصویر ${instructor.name}`} />
-              ) : (
-                <span className="ip-portrait-empty"><FiUser /></span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {instructor.introVideoUrl && (
-          <Section title="ویدئوی معرفی">
-            <VideoPlayer src={instructor.introVideoUrl} poster={instructor.introVideoCover} captions={instructor.introVideoCaptions} title={`معرفی ${instructor.name}`} />
-          </Section>
         )}
 
-        {instructor.bio && (
-          <Section title="بیوگرافی">
-            <Paragraphs text={instructor.bio} />
-          </Section>
-        )}
-
-        {instructor.journey && (
-          <Section title="مسیر آشنایی با پاندولیسم">
-            <Paragraphs text={instructor.journey} />
-          </Section>
-        )}
-
-        {(instructor.teachingStyle || instructor.styleTraits?.length > 0) && (
-          <Section title="فلسفه و سبک تدریس">
-            <Paragraphs text={instructor.teachingStyle} />
-            {instructor.styleTraits?.length > 0 && (
-              <ul className="ip-traits">{instructor.styleTraits.map((t) => <li key={t}>{t}</li>)}</ul>
+        {/* Teaching sample and gallery */}
+        {(samples.length > 0 || gallery.length > 0) && (
+          <Section icon={FiImage} title="نمونه تدریس و گالری تصاویر">
+            {samples.length > 0 && (
+              <div className="pf-samples">
+                {samples.map((s, i) => (
+                  <figure key={s.videoUrl + i} className="pf-sample">
+                    <VideoPlayer src={s.videoUrl} sources={s.sources} poster={s.coverUrl} title={s.title || 'نمونه تدریس'} track={tracking(`sample:${instructor.slug}:${i}`)} />
+                    {s.title && <figcaption>{s.title}</figcaption>}
+                  </figure>
+                ))}
+              </div>
+            )}
+            {gallery.length > 0 && (
+              <ul className="pf-gallery">
+                {gallery.map((g, i) => (
+                  <li key={g.url + i}>
+                    <a href={g.url} target="_blank" rel="noreferrer" className="pf-gallery-item">
+                      <img src={g.url} alt={g.caption || `تصویر ${fa(i + 1)} از ${instructor.name}`} loading="lazy" />
+                      {g.caption && <span>{g.caption}</span>}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             )}
           </Section>
         )}
 
-        {instructor.education?.length > 0 && (
-          <Section title="رزومه، سوابق و تحصیلات">
-            <ul className="inst-list">{instructor.education.map((t) => <li key={t}>{t}</li>)}</ul>
-          </Section>
-        )}
-
-        {instructor.achievements?.length > 0 && (
-          <Section title="مدارک و افتخارات">
-            <ul className="inst-list">{instructor.achievements.map((t) => <li key={t}>{t}</li>)}</ul>
-          </Section>
-        )}
-
+        {/* This teacher's student videos */}
         {videos.length > 0 && (
-          <Section title={`تجربه دانشجویان ${instructor.name}`}>
-            <div className="inst-videos">
+          <Section icon={FiVideo} title={`تجربه دانشجویان ${instructor.name}`}>
+            <div className="pf-videos">
               {videos.map((v) => (
-                <article key={v.id} className="inst-video-card">
-                  <VideoPlayer src={v.videoUrl} poster={v.coverUrl} title={v.title || 'تجربه دانشجو'} />
-                  <h3>{v.title || 'تجربه دانشجو'}</h3>
-                  <p>
-                    {[v.student.name || 'دانشجوی دوره', v.student.courseLabel, v.student.attendedAt, formatDuration(v.durationSec)].filter(Boolean).join(' · ')}
-                  </p>
-                  {v.description && <p>{v.description}</p>}
+                <article key={v.id} className="pf-video-card">
+                  <VideoPlayer src={v.videoUrl} sources={v.sources} poster={v.coverUrl} title={v.title || 'تجربه دانشجو'} track={tracking(`student:${v.id}`)} />
+                  <div className="pf-video-body">
+                    <h3>{v.title || 'تجربه دانشجو'}</h3>
+                    <p className="pf-video-meta">
+                      {[v.student.name || 'دانشجوی دوره', v.student.courseLabel, v.student.attendedAt].filter(Boolean).join(' · ')}
+                      {v.durationSec ? <span className="pf-duration">{formatDuration(v.durationSec)}</span> : null}
+                    </p>
+                    {v.description && <p className="pf-video-desc">{v.description}</p>}
+                    {v.financialClaim && v.riskNote && <p className="pf-risk">{v.riskNote}</p>}
+                  </div>
                 </article>
               ))}
             </div>
-            <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
+            <p className="pf-disclaimer">
               نتایج هر دانشجو به شرایط و عملکرد خود او بستگی دارد و معامله در بازارهای مالی همراه با ریسک است؛ این تجربه‌ها تضمین سود نیستند.
             </p>
           </Section>
         )}
 
-        {isTeacher && (instructor.scheduleText || instructor.classMode) && (
-          <Section title="برنامه کلاس">
-            <div className="ip-meta" style={{ marginTop: 0 }}>
-              {instructor.scheduleText && <span><FiCalendar /> {instructor.scheduleText}</span>}
-              {CLASS_MODE_LABEL[instructor.classMode] && <span><FiMapPin /> {CLASS_MODE_LABEL[instructor.classMode]}</span>}
-            </div>
-            <div className="inst-cta">
-              <ChooseInstructorButton course={course} instructor={instructor} />
-              {course && <Link href={`/courses/${course.slug}#instructors`} className="btn btn-outline">مقایسه با مدرسین دیگر</Link>}
+        {/* Written reviews (MP-10): published by an admin, names only with consent */}
+        {reviews.length > 0 && (
+          <Section icon={FiMessageCircle} title="نظرات دانشجویان">
+            <ul className="pf-reviews">
+              {reviews.map((r) => (
+                <li key={r.id} className="pf-review">
+                  <p>{r.text}</p>
+                  <span className="muted">{[r.authorName || 'دانشجوی دوره', r.courseLabel].filter(Boolean).join(' · ')}</span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {/* A mentor: the teachers they supervise */}
+        {!isTeacher && teachers.length > 0 && (
+          <Section icon={FiUsers} title="مدرسین زیر نظر">
+            <div className="pf-people">
+              {teachers.map((t) => <PersonCard key={t.id} person={t} label="مدرس دوره" />)}
             </div>
           </Section>
         )}
+
+        {/* A teacher: class schedule, then the choose button once more */}
+        {isTeacher && (
+          <Section icon={FiCalendar} title="برنامه کلاس">
+            <div className="pf-schedule">
+              <ul className="pf-facts">
+                <li><FiCalendar aria-hidden="true" /> <span>{instructor.scheduleText || 'زمان کلاس پس از ثبت‌نام اعلام می‌شود'}</span></li>
+                {mode && <li><FiMapPin aria-hidden="true" /> <span>{mode}</span></li>}
+                {course && <li><FiBookOpen aria-hidden="true" /> <span>{course.title}</span></li>}
+              </ul>
+              {mentors.length > 0 && (
+                <div className="pf-schedule-mentor">
+                  {mentors.map((m) => <PersonCard key={m.id} person={m} label="زیر نظر مدرس ناظر دوره" />)}
+                </div>
+              )}
+            </div>
+          </Section>
+        )}
+
+        {/* Questions about this teacher's class (MP-14) */}
+        {faqs.length > 0 && (
+          <Section icon={FiHelpCircle} title="پرسش‌های متداول">
+            <div className="pf-faq">
+              {faqs.map((f, i) => (
+                <details key={i}>
+                  <summary>{f.q}</summary>
+                  <p>{f.a}</p>
+                </details>
+              ))}
+            </div>
+          </Section>
+        )}
+
+        {/* A call back from the sales team about this teacher's class (MP-16) */}
+        {isTeacher && course && !preview && (
+          <Section icon={FiPhoneCall} title="درخواست مشاوره">
+            <p className="pf-text muted">برای پرسش درباره کلاس {instructor.name}، شماره خود را بگذارید تا کارشناس آموزش با شما تماس بگیرد.</p>
+            <ConsultRequestForm instructor={{ slug: instructor.slug, name: instructor.name }} courseTitle={course.title} />
+          </Section>
+        )}
+
+        {/* Without a course on sale there is nothing to choose or register for. */}
+        {course && (
+        <div className="pf-final">
+          <div>
+            <strong>{isTeacher ? `کلاس با ${instructor.name}` : 'مدرس خودت رو انتخاب کن'}</strong>
+            <span>{isTeacher ? 'انتخاب تا پیش از ثبت‌نام قطعی قابل تغییر است.' : `همه کلاس‌ها زیر نظر ${instructor.name} برگزار می‌شوند.`}</span>
+          </div>
+          <div className="pf-final-actions">
+            {isTeacher ? (
+              <>
+                <ChooseInstructorButton course={course} instructor={instructor} />
+                <Link href={`/courses/${course.slug}#instructors`} className="btn btn-outline">مقایسه با مدرسین دیگر</Link>
+              </>
+            ) : (
+              <Link href={`/courses/${course.slug}#instructors`} className="btn btn-gold btn-matte">انتخاب مدرس دوره <FiArrowLeft /></Link>
+            )}
+          </div>
+        </div>
+        )}
       </div>
-    </section>
+    </div>
   )
 }

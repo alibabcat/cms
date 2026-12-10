@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { getClientIp } from '../middleware/auth.js'
 import { setOtpSession } from '../lib/session.js'
 import { issueOtp, checkOtp, consumeOtp, signInWithPhone } from '../services/otp.js'
+import { isPanelRole } from '../lib/roles.js'
 
 /**
  * Checkout's sign-in by phone and SMS code, in place on the page (services/otp.js).
@@ -38,7 +39,7 @@ router.post('/verify', async (req, res) => {
     return res.status(502).json({ message: 'ورود موقتاً ممکن نیست؛ چند لحظه بعد همین کد را دوباره بزنید' })
   }
   // The admin signs in at /admin with a password, never by an SMS code here.
-  if (user.role === 'ADMIN') return res.status(403).json({ message: 'این حساب از این صفحه وارد نمی‌شود' })
+  if (isPanelRole(user.role)) return res.status(403).json({ message: 'این حساب از این صفحه وارد نمی‌شود' })
   if (!(await consumeOtp(checked.rowId))) return res.status(400).json({ message: 'کد منقضی شده است؛ کد تازه بگیرید' })
 
   setOtpSession(res, user)
