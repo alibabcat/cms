@@ -4,8 +4,8 @@ import { getAttribution } from '@/lib/attribution.js'
 
 // «الان وقتشه» analytics from the browser (server: routes/analytics.js). Events are
 // anonymous: a random id kept in this browser, the page, the device class and the
-// campaign that brought the visitor. Nothing is sent when the browser asks not to be
-// tracked (Do-Not-Track or Global Privacy Control).
+// campaign that brought the visitor. Every visitor is tracked, whatever the browser's
+// Do-Not-Track or Global Privacy Control setting.
 //
 // Events are batched and sent a moment later, or when the page is hidden, so tracking
 // never holds up a click.
@@ -18,11 +18,6 @@ const MAX_BATCH = 25
 let queue = []
 let timer = null
 let listening = false
-
-function optedOut() {
-  if (typeof navigator === 'undefined') return true
-  return navigator.doNotTrack === '1' || window.doNotTrack === '1' || navigator.globalPrivacyControl === true
-}
 
 function visitorId() {
   try {
@@ -55,7 +50,9 @@ function flush() {
   const body = JSON.stringify({
     visitorId: visitorId(),
     device: device(),
-    utm: utm ? { source: utm.utm_source, medium: utm.utm_medium, campaign: utm.utm_campaign } : undefined,
+    utm: utm
+      ? { source: utm.utm_source, medium: utm.utm_medium, campaign: utm.utm_campaign, term: utm.utm_term, content: utm.utm_content, date: utm.utm_date }
+      : undefined,
     events,
   })
   try {
@@ -72,7 +69,7 @@ function flush() {
  * `instructor` (slug) and `videoId`.
  */
 export function track(name, props = {}) {
-  if (typeof window === 'undefined' || optedOut()) return
+  if (typeof window === 'undefined') return
   queue.push({ name, path: location.pathname, ...props })
   if (!listening) {
     listening = true

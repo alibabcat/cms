@@ -2,6 +2,7 @@
 // Forwards inbound contact form leads & consultation requests directly to Kiawosch CRM API
 
 import { CRM_INBOUND_URL, CRM_API_KEY } from '../config.js'
+import { normalizeUtmDate } from '../lib/utm.js'
 
 export function normalizeMobile(phone) {
   if (!phone) return ''
@@ -30,7 +31,7 @@ export function cleanUtm(utm) {
   const clean = Object.fromEntries(
     Object.entries(utm)
       .filter(([key]) => UTM_KEY.test(key))
-      .map(([key, value]) => [key, cleanText(value, 200)])
+      .map(([key, value]) => [key, key === 'utm_date' ? normalizeUtmDate(value) : cleanText(value, 200)])
       .filter(([, value]) => value),
   )
   return Object.keys(clean).length ? clean : null

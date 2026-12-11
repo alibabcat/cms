@@ -399,9 +399,9 @@ model AuditLog {
   @@index([entity, entityId])
 }
 
-// One anonymous interaction on the course page or a profile, for the «الان وقتشه»
+// One anonymous interaction: a page view anywhere on the site, or a step of the «الان وقتشه»
 // funnel (routes/analytics.js). No personal data: `visitorId` is a random id the
-// browser keeps, and nothing is recorded when the browser asks not to be tracked.
+// browser keeps. Every visitor is recorded, Do-Not-Track or not.
 model AnalyticsEvent {
   id         Int      @id @default(autoincrement())
   name       String   // lib/analytics.js EVENT_NAMES
@@ -413,12 +413,16 @@ model AnalyticsEvent {
   source     String   @default("") // utm_source, or "" when unknown
   medium     String   @default("")
   campaign   String   @default("")
+  term       String   @default("") // utm_term
+  content    String   @default("") // utm_content
+  utmDate    String   @default("") // utm_date: free text, the date a link was published
   path       String   @default("")
   createdAt  DateTime @default(now())
 
   @@index([name, createdAt])
   @@index([instructor, createdAt])
   @@index([courseId, createdAt])
+  @@index([path, createdAt])
 }
 
 // A student whose experience is published as a testimonial, managed in /admin/students.

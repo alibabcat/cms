@@ -7,6 +7,7 @@ import { api, clearSession } from '@/lib/api.js'
 import NavLink from '@/components/NavLink.jsx'
 import {
   FiGrid,
+  FiTrendingUp,
   FiFileText,
   FiShoppingBag,
   FiUsers,
@@ -38,6 +39,7 @@ const NAV = [
   { href: '/admin/instructors', Icon: FiAward, label: 'مدرسین', roles: ['ADMIN', 'EDITOR'] },
   { href: '/admin/students', Icon: FiVideo, label: 'دانشجویان', roles: ['ADMIN', 'EDITOR'] },
   { href: '/admin/instructor-report', Icon: FiBarChart2, label: 'گزارش الان وقتشه', roles: ['ADMIN', 'ANALYST'] },
+  { href: '/admin/page-report', Icon: FiTrendingUp, label: 'بازدید صفحات و کمپین‌ها', roles: ['ADMIN', 'ANALYST'] },
   { href: '/admin/questionnaires', Icon: FiClipboard, label: 'پرسشنامه‌ها', roles: ['ADMIN'] },
   { href: '/admin/users', Icon: FiUsers, label: 'کاربران', roles: ['ADMIN'] },
   { href: '/admin/staff', Icon: FiUserCheck, label: 'همکاران و تاریخچه', roles: ['ADMIN'] },

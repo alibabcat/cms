@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api.js'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 // The charts above the questionnaire table. Colours are roles from `.qviz` in
 // globals.css; every value a hover shows is also printed or in the table.
@@ -40,7 +41,7 @@ const CRM_ROWS = [
 
 const SECTION = { profile: 'پروفایل', education: 'آزمون', sales: 'آمادگی خرید' }
 
-function Panel({ title, sub, action, children, style }) {
+export function Panel({ title, sub, action, children, style }) {
   return (
     <section className="qviz-panel" style={style}>
       <div className="row-between" style={{ gap: 10, alignItems: 'flex-start', marginBottom: 14, flexWrap: 'wrap' }}>
@@ -59,7 +60,7 @@ function Panel({ title, sub, action, children, style }) {
  * Vertical columns, one per bucket; each bucket may hold more than one series
  * side by side. Hover or focus a column to read its values below the chart.
  */
-function Columns({ buckets, series, axisLabel, readout, height = 170, axisEvery = 1 }) {
+export function Columns({ buckets, series, axisLabel, readout, height = 170, axisEvery = 1 }) {
   const [hover, setHover] = useState(null)
   const max = Math.max(1, ...buckets.flatMap((b) => series.map((s) => b[s.key] || 0)))
   const shown = hover !== null ? buckets[hover] : null
@@ -94,7 +95,7 @@ function Columns({ buckets, series, axisLabel, readout, height = 170, axisEvery 
   )
 }
 
-function HBars({ rows, total }) {
+export function HBars({ rows, total }) {
   const max = Math.max(1, ...rows.map((r) => r.count))
   return (
     <div style={{ display: 'grid', gap: 9 }}>
@@ -276,17 +277,18 @@ export default function QuestionnaireCharts({ refreshKey }) {
         title="پاسخ‌ها به هر سؤال"
         sub={`${fa(question.answered)} نفر به این سؤال پاسخ داده‌اند${question.type === 'multi' ? ' · چندگزینه‌ای: درصدها از تعداد پاسخ‌دهندگان است' : ''}`}
         action={
-          <select
-            value={question.id}
-            onChange={(e) => setQuestionId(Number(e.target.value))}
-            className="btn btn-outline btn-sm"
-            style={{ maxWidth: 360 }}
-            aria-label="انتخاب سؤال"
-          >
-            {stats.questions.map((q) => (
-              <option key={q.id} value={q.id}>{fa(q.id)}. [{SECTION[q.section] || q.section}] {q.question}</option>
-            ))}
-          </select>
+          <Select value={String(question.id)} onValueChange={(v) => setQuestionId(Number(v))}>
+            <SelectTrigger style={{ width: 360, maxWidth: '100%' }} aria-label="انتخاب سؤال">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {stats.questions.map((q) => (
+                <SelectItem key={q.id} value={String(q.id)}>
+                  {fa(q.id)}. [{SECTION[q.section] || q.section}] {q.question}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         }
       >
         <p style={{ fontSize: 13.5, marginTop: 0, marginBottom: 12 }}>{question.question}</p>

@@ -2,8 +2,9 @@ import express, { Router } from 'express'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../config.js'
 import { authRequired, allowRoles, getClientIp } from '../middleware/auth.js'
-import { cleanEvents, optedOut, makeLimiter, reportRange, instructorRows, rate, FUNNEL, EVENT_LABEL, DEVICES } from '../lib/analytics.js'
+import { cleanEvents, makeLimiter, reportRange, instructorRows, rate, FUNNEL, EVENT_LABEL, DEVICES } from '../lib/analytics.js'
 import { audit } from '../lib/audit.js'
+import { normalizeUtmDate } from '../lib/utm.js'
 import { toCsv, sendCsv } from '../lib/csv.js'
 
 // «الان وقتشه» analytics: the browser's events in, and the report (BI-01..15) out, for an
@@ -20,7 +21,6 @@ const allow = makeLimiter()
 
 // sendBeacon posts text/plain, which express.json() leaves alone.
 router.post('/events', express.text({ type: 'text/plain', limit: '32kb' }), async (req, res) => {
-  if (optedOut(req)) return res.status(204).end()
   let body = req.body
   if (typeof body === 'string' || Buffer.isBuffer(body)) {
     try {
@@ -167,6 +167,111 @@ router.get('/report/export', ...readers, async (req, res) => {
     ['ورود به ثبت‌نام', (x) => x.i?.checkout ?? ''],
     ['درخواست مشاوره', (x) => x.i?.consults ?? ''],
   ], [...funnelRows, ...teacherRows, ...sourceRows, ...orderRow]))
+})
+
+// ---------- Pages and UTM ----------
+// Every public page the browser opened (`page_view`), per page and per campaign: which
+// pages a UTM link brought people to, and where their visits started.
+
+// The UTM filters. '-' asks for visitors who came without that value.
+const UTM_FILTERS = [['source', '"source"', (v) => v.toLowerCase()], ['medium', '"medium"', (v) => v.toLowerCase()], ['campaign', '"campaign"'], ['utmDate', '"utmDate"', normalizeUtmDate], ['content', '"content"']]
+
+function pageFilters(q, { withUtm = true } = {}) {
+  const { from, to } = reportRange(q)
+  const parts = [Prisma.sql`"name" = 'page_view' AND "createdAt" >= ${from} AND "createdAt" < ${to}`]
+  if (DEVICES.includes(q.device)) parts.push(Prisma.sql`"device" = ${q.device}`)
+  if (typeof q.path === 'string' && q.path.trim()) parts.push(Prisma.sql`"path" ILIKE ${`%${q.path.trim().slice(0, 200)}%`}`)
+  if (withUtm) {
+    for (const [key, column, normalize = (v) => v] of UTM_FILTERS) {
+      const value = typeof q[key] === 'string' ? q[key].trim() : ''
+      if (!value) continue
+      parts.push(Prisma.sql`${Prisma.raw(column)} = ${value === '-' ? '' : normalize(value).slice(0, 150)}`)
+    }
+  }
+  return { from, to, where: Prisma.join(parts, ' AND ') }
+}
+
+const TEHRAN = Prisma.sql`(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tehran')`
+const TEHRAN_DAY = Prisma.sql`to_char(${TEHRAN}, 'YYYY-MM-DD')`
+const TEHRAN_FIRST = Prisma.sql`to_char(MIN(${TEHRAN}), 'YYYY-MM-DD')`
+const TEHRAN_LAST = Prisma.sql`to_char(MAX(${TEHRAN}), 'YYYY-MM-DD')`
+
+export async function buildPagesReport(q, { matrixLimit = 300 } = {}) {
+  const { from, to, where } = pageFilters(q)
+  const { where: unfiltered } = pageFilters(q, { withUtm: false })
+  const [totals, daily, pages, landings, byCampaign, byUtmDate, bySource, campaignByDate, campaignByDay, matrix, options] = await Promise.all([
+    prisma.$queryRaw`SELECT COUNT(*)::int AS views, COUNT(DISTINCT "visitorId")::int AS visitors,
+        COUNT(DISTINCT "visitorId") FILTER (WHERE "campaign" <> '' OR "source" <> '')::int AS "utmVisitors"
+      FROM "AnalyticsEvent" WHERE ${where}`,
+    prisma.$queryRaw`SELECT ${TEHRAN_DAY} AS day, COUNT(*)::int AS views, COUNT(DISTINCT "visitorId")::int AS visitors,
+        COUNT(DISTINCT "visitorId") FILTER (WHERE "campaign" <> '' OR "source" <> '')::int AS "utmVisitors"
+      FROM "AnalyticsEvent" WHERE ${where} GROUP BY day ORDER BY day`,
+    prisma.$queryRaw`SELECT "path", COUNT(*)::int AS views, COUNT(DISTINCT "visitorId")::int AS visitors
+      FROM "AnalyticsEvent" WHERE ${where} AND "path" <> '' GROUP BY "path" ORDER BY visitors DESC, views DESC LIMIT 200`,
+    // Where each visitor's first view in the range was: the page their visit started on.
+    prisma.$queryRaw`SELECT "path", COUNT(*)::int AS entries FROM (
+        SELECT DISTINCT ON ("visitorId") "visitorId", "path" FROM "AnalyticsEvent" WHERE ${where} ORDER BY "visitorId", "createdAt"
+      ) first GROUP BY "path"`,
+    // Every campaign on the site, with the sources and link dates it came through.
+    prisma.$queryRaw`SELECT "campaign", COUNT(*)::int AS views, COUNT(DISTINCT "visitorId")::int AS visitors, COUNT(DISTINCT "path")::int AS pages,
+        array_remove(array_agg(DISTINCT "source"), '') AS sources, array_remove(array_agg(DISTINCT "utmDate"), '') AS dates,
+        ${TEHRAN_FIRST} AS "firstDay", ${TEHRAN_LAST} AS "lastDay"
+      FROM "AnalyticsEvent" WHERE ${where} GROUP BY "campaign" ORDER BY visitors DESC, views DESC LIMIT 200`,
+    prisma.$queryRaw`SELECT "utmDate", COUNT(*)::int AS views, COUNT(DISTINCT "visitorId")::int AS visitors, COUNT(DISTINCT "path")::int AS pages,
+        array_remove(array_agg(DISTINCT "campaign"), '') AS campaigns
+      FROM "AnalyticsEvent" WHERE ${where} GROUP BY "utmDate" ORDER BY "utmDate" DESC LIMIT 200`,
+    prisma.$queryRaw`SELECT "source", "medium", COUNT(*)::int AS views, COUNT(DISTINCT "visitorId")::int AS visitors
+      FROM "AnalyticsEvent" WHERE ${where} GROUP BY "source", "medium" ORDER BY visitors DESC LIMIT 100`,
+    prisma.$queryRaw`SELECT "campaign", "utmDate", COUNT(*)::int AS views, COUNT(DISTINCT "visitorId")::int AS visitors, COUNT(DISTINCT "path")::int AS pages
+      FROM "AnalyticsEvent" WHERE ${where} AND ("campaign" <> '' OR "utmDate" <> '')
+      GROUP BY "campaign", "utmDate" ORDER BY "utmDate" DESC, visitors DESC LIMIT 300`,
+    prisma.$queryRaw`SELECT ${TEHRAN_DAY} AS day, "campaign", COUNT(*)::int AS views, COUNT(DISTINCT "visitorId")::int AS visitors
+      FROM "AnalyticsEvent" WHERE ${where} AND "campaign" <> ''
+      GROUP BY day, "campaign" ORDER BY day DESC, visitors DESC LIMIT 500`,
+    prisma.$queryRaw`SELECT "path", "source", "medium", "campaign", "utmDate", "content",
+        COUNT(*)::int AS views, COUNT(DISTINCT "visitorId")::int AS visitors
+      FROM "AnalyticsEvent" WHERE ${where} AND "path" <> ''
+      GROUP BY "path", "source", "medium", "campaign", "utmDate", "content" ORDER BY visitors DESC, views DESC LIMIT ${matrixLimit}`,
+    // The filter lists, from the range alone so picking one value does not empty the others.
+    prisma.$queryRaw`SELECT 'source' AS kind, "source" AS value, COUNT(DISTINCT "visitorId")::int AS visitors FROM "AnalyticsEvent" WHERE ${unfiltered} GROUP BY "source"
+      UNION ALL SELECT 'campaign', "campaign", COUNT(DISTINCT "visitorId")::int FROM "AnalyticsEvent" WHERE ${unfiltered} GROUP BY "campaign"
+      UNION ALL SELECT 'utmDate', "utmDate", COUNT(DISTINCT "visitorId")::int FROM "AnalyticsEvent" WHERE ${unfiltered} GROUP BY "utmDate"`,
+  ])
+  const entries = new Map(landings.map((l) => [l.path, l.entries]))
+  const optionList = (kind) => options.filter((o) => o.kind === kind && o.value).sort((a, b) => b.visitors - a.visitors).slice(0, 100).map((o) => ({ value: o.value, visitors: o.visitors }))
+  return {
+    range: { from, to: new Date(to.getTime() - 1) },
+    totals: totals[0] || { views: 0, visitors: 0, utmVisitors: 0 },
+    daily,
+    pages: pages.map((p) => ({ ...p, entries: entries.get(p.path) || 0 })),
+    byCampaign,
+    byUtmDate,
+    bySource,
+    campaignByDate,
+    campaignByDay,
+    matrix,
+    // Dates newest first (1405_09_10 sorts as text); the others by visitors.
+    options: { source: optionList('source'), campaign: optionList('campaign'), utmDate: optionList('utmDate').sort((a, b) => b.value.localeCompare(a.value)) },
+  }
+}
+
+router.get('/pages', ...readers, async (req, res) => {
+  res.json(await buildPagesReport(req.query))
+})
+
+router.get('/pages/export', ...readers, async (req, res) => {
+  const r = await buildPagesReport(req.query, { matrixLimit: 10000 })
+  await audit(req, 'analytics.export', 'analytics', 'pages', `${req.query.from || ''} تا ${req.query.to || ''}`)
+  sendCsv(res, 'page-utm-report', toCsv([
+    ['صفحه', (x) => x.path],
+    ['utm_source', (x) => x.source],
+    ['utm_medium', (x) => x.medium],
+    ['utm_campaign', (x) => x.campaign],
+    ['utm_date', (x) => x.utmDate],
+    ['utm_content', (x) => x.content],
+    ['بازدید', (x) => x.views],
+    ['بازدیدکننده یکتا', (x) => x.visitors],
+  ], r.matrix))
 })
 
 export default router

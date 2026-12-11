@@ -98,8 +98,9 @@ function SourceCell({ row }) {
   const utm = attributionOf(row).utm
   if (!utm?.utm_source && !utm?.utm_campaign) return <span className="muted">—</span>
   return (
-    <span dir="ltr" style={{ fontSize: 12, whiteSpace: 'nowrap' }} title={utm.utm_campaign ? `campaign: ${utm.utm_campaign}` : undefined}>
+    <span dir="ltr" style={{ fontSize: 12, whiteSpace: 'nowrap' }} title={[utm.utm_campaign && `campaign: ${utm.utm_campaign}`, utm.utm_date && `date: ${utm.utm_date}`].filter(Boolean).join(' · ') || undefined}>
       {utm.utm_source || '?'}{utm.utm_medium ? ` / ${utm.utm_medium}` : ''}
+      {utm.utm_date ? <div className="muted" style={{ fontSize: 11 }}>{utm.utm_date}</div> : null}
     </span>
   )
 }

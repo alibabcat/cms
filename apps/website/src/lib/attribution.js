@@ -3,7 +3,9 @@
 
 const STORAGE_KEY = 'kiawosch.attribution'
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
-const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content']
+// utm_date is not a standard UTM key: the date a link was published, so posts of one
+// campaign can be told apart (e.g. utm_date=1405-09-20).
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_date']
 
 function read() {
   try {

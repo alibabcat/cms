@@ -2,12 +2,14 @@
 // browser may send, how they are cleaned, and the report built from them.
 //
 // Nothing personal is recorded: a random visitor id the browser keeps, the page, the
-// device class and the campaign it came from. A browser that sends Do-Not-Track or
-// Global Privacy Control records nothing (TC-18).
+// device class and the campaign it came from. Every visitor is recorded, whatever the
+// browser's Do-Not-Track or Global Privacy Control setting.
+
+import { normalizeUtmDate } from './utm.js'
 
 /** The funnel, in order, then the other interactions. */
 export const FUNNEL = ['course_view', 'picker_view', 'card_select', 'profile_view', 'instructor_choose', 'checkout_view']
-export const EVENT_NAMES = [...FUNNEL, 'video_play', 'video_complete', 'compare_add', 'favorite_add', 'consult_request']
+export const EVENT_NAMES = [...FUNNEL, 'video_play', 'video_complete', 'compare_add', 'favorite_add', 'consult_request', 'page_view']
 
 export const EVENT_LABEL = {
   course_view: 'بازدید صفحه دوره',
@@ -21,6 +23,7 @@ export const EVENT_LABEL = {
   compare_add: 'افزودن به مقایسه',
   favorite_add: 'افزودن به علاقه‌مندی',
   consult_request: 'درخواست مشاوره',
+  page_view: 'بازدید صفحه',
 }
 
 export const DEVICES = ['mobile', 'tablet', 'desktop']
@@ -29,6 +32,21 @@ export const MAX_EVENTS_PER_REQUEST = 25
 const VISITOR_RE = /^[A-Za-z0-9_-]{8,64}$/
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const clip = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+
+/**
+ * A page as the report shows it: decoded (a Persian slug arrives percent-encoded), with
+ * no query string and no trailing slash; '' for anything that is not a site path.
+ */
+export function cleanPath(value) {
+  if (typeof value !== 'string') return ''
+  let path = value.split(/[?#]/)[0].trim()
+  try {
+    path = decodeURI(path)
+  } catch {}
+  if (!path.startsWith('/') || path.startsWith('//')) return ''
+  if (path.length > 1) path = path.replace(/\/+$/, '')
+  return path.slice(0, 300)
+}
 
 /**
  * A request from the browser as rows to store, or { error }. Unknown event names and
@@ -46,34 +64,32 @@ export function cleanEvents(body = {}) {
     source: clip(utm.source, 100).toLowerCase(),
     medium: clip(utm.medium, 100).toLowerCase(),
     campaign: clip(utm.campaign, 150),
+    term: clip(utm.term, 150),
+    content: clip(utm.content, 150),
+    utmDate: normalizeUtmDate(utm.date),
   }
   const rows = []
   for (const e of events) {
     if (!e || !EVENT_NAMES.includes(e.name)) continue
     const instructor = clip(e.instructor, 80).toLowerCase()
-    const path = clip(e.path, 300)
+    const path = cleanPath(e.path)
     rows.push({
       ...shared,
       name: e.name,
       courseId: clip(String(e.courseId ?? ''), 64),
       instructor: SLUG_RE.test(instructor) ? instructor : '',
       videoId: clip(String(e.videoId ?? ''), 120),
-      path: path.startsWith('/') ? path : '',
+      path,
     })
   }
   return { rows }
-}
-
-/** Whether the request asks not to be tracked. */
-export function optedOut(req) {
-  return req.headers?.dnt === '1' || req.headers?.['sec-gpc'] === '1'
 }
 
 /**
  * A per-IP budget of events, so one script cannot flood the table. In memory: a restart
  * resets it, which is fine for a guard like this.
  */
-export function makeLimiter({ max = 400, windowMs = 10 * 60 * 1000, now = () => Date.now() } = {}) {
+export function makeLimiter({ max = 2000, windowMs = 10 * 60 * 1000, now = () => Date.now() } = {}) {
   const seen = new Map()
   return function allow(key, count) {
     const t = now()

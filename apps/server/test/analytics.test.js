@@ -25,10 +25,8 @@ test('events: unknown names and bad fields are dropped; a bad visitor id refuses
   assert.equal(many.rows.length, a.MAX_EVENTS_PER_REQUEST)
 })
 
-test('Do-Not-Track and Global Privacy Control record nothing', () => {
-  assert.equal(a.optedOut({ headers: { dnt: '1' } }), true)
-  assert.equal(a.optedOut({ headers: { 'sec-gpc': '1' } }), true)
-  assert.equal(a.optedOut({ headers: {} }), false)
+test('Do-Not-Track and Global Privacy Control do not stop tracking', () => {
+  assert.equal(a.optedOut, undefined)
 })
 
 test('the per-IP limiter refuses past its budget and resets after the window', () => {
@@ -79,4 +77,25 @@ test('picker settings: defaults, cleaned values, bad JSON refused', () => {
   assert.deepEqual(value.faqs, [{ q: 'س', a: 'ج' }])
   assert.equal('extra' in value, false)
   assert.match(cleanPickerSettings('{nope').error, /نامعتبر/)
+})
+
+test('page views carry every UTM field, utm_date folded to 1405_09_10', () => {
+  const { rows } = a.cleanEvents({
+    visitorId: 'abcdef123456',
+    utm: { source: 'Telegram', medium: 'social', campaign: 'questionnaire', term: 'trading', content: 'story1', date: '۱۴۰۵/۹/۱۰' },
+    events: [{ name: 'page_view', path: '/questionnaire' }],
+  })
+  assert.equal(rows.length, 1)
+  assert.deepEqual(
+    [rows[0].name, rows[0].source, rows[0].term, rows[0].content, rows[0].utmDate, rows[0].path],
+    ['page_view', 'telegram', 'trading', 'story1', '1405_09_10', '/questionnaire'],
+  )
+})
+
+test('page paths are decoded, without query or trailing slash, and only site paths', () => {
+  assert.equal(a.cleanPath('/articles/%D8%A8%D8%A7%D8%B2%D8%A7%D8%B1/?utm_source=x#top'), '/articles/بازار')
+  assert.equal(a.cleanPath('/'), '/')
+  assert.equal(a.cleanPath('//evil.example/x'), '')
+  assert.equal(a.cleanPath('https://evil.example'), '')
+  assert.equal(a.cleanPath('/bad%E0%A4%A'), '/bad%E0%A4%A')
 })
