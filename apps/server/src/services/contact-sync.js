@@ -1,5 +1,6 @@
 import { prisma } from '../config.js'
 import { sendLeadToCrm } from './crm.js'
+import { visitorJourney } from './visitor-journey.js'
 
 // The CRM contract allows five delivery attempts.
 export const MAX_CRM_ATTEMPTS = 5
@@ -25,7 +26,9 @@ function attributionOf(message) {
 /** Sends one contact message to the CRM and writes the outcome on its row. Never throws. */
 export async function syncContactMessage(message) {
   try {
-    const { utm, landingPage, referrer } = attributionOf(message)
+    const { utm, landingPage, referrer, visitorId } = attributionOf(message)
+    const ids = [message.visitorId, visitorId].filter(Boolean)
+    const journey = ids.length ? await visitorJourney({ visitorIds: ids }) : null
     const crm = await sendLeadToCrm({
       name: message.name,
       phone: message.phone,
@@ -36,6 +39,7 @@ export async function syncContactMessage(message) {
       utm,
       landingPage,
       referrer,
+      journey,
       submittedAt: message.createdAt instanceof Date ? message.createdAt : new Date(message.createdAt),
     })
     // 4xx is bad data or a wrong key: sending it again changes nothing. Network errors

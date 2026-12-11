@@ -21,6 +21,9 @@ import { Columns, HBars, Panel } from './QuestionnaireCharts.jsx'
 const fa = (n) => (n == null ? '—' : Number(n).toLocaleString('fa-IR'))
 const pct = (a, b) => (b > 0 ? `${Math.round((a / b) * 100).toLocaleString('fa-IR')}٪` : '—')
 const isoDay = (d) => d.toISOString().slice(0, 10)
+const money = (n) => (n ? `${Number(n).toLocaleString('fa-IR')} ت` : '—')
+const duration = (sec) => (sec == null ? '—' : sec < 60 ? `${fa(sec)} ث` : `${fa(Math.floor(sec / 60))}:${String(sec % 60).padStart(2, '0').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d])}`)
+const CLICK_KIND = { internal: 'لینک داخلی', outbound: 'لینک بیرونی', tel: 'تماس تلفنی', whatsapp: 'واتساپ', telegram: 'تلگرام', instagram: 'اینستاگرام', email: 'ایمیل', download: 'دانلود', button: 'دکمه' }
 const JALALI_MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند']
 
 /** 1405_09_10 → «۱۰ آذر ۱۴۰۵»; any other text as it is; '' → a dash. */
@@ -67,7 +70,7 @@ function FilterSelect({ label, value, onChange, allLabel, noneLabel, options, re
 }
 
 /** A calendar day (YYYY-MM-DD, Tehran) in the Persian calendar. */
-const dayLabel = (day, opts = { month: 'short', day: 'numeric' }) =>
+const dayLabel = (day, opts = { month: 'short', day: 'numeric' }) => !day ? '—' :
   day ? new Date(`${day}T12:00:00Z`).toLocaleDateString('fa-IR', { ...opts, timeZone: 'UTC' }) : '—'
 
 const none = <span className="muted">بدون کمپین</span>
@@ -142,6 +145,7 @@ export default function AdminPageReport() {
   ].filter(Boolean)
 
   const totals = report?.totals || { views: 0, visitors: 0, utmVisitors: 0 }
+  const orders = report?.orders || { paid: 0, revenue: 0, utmPaid: 0, utmRevenue: 0 }
 
   return (
     <>
@@ -227,6 +231,9 @@ export default function AdminPageReport() {
               ['بازدید صفحه', fa(totals.views)],
               ['بازدیدکننده با UTM', `${fa(totals.utmVisitors)} (${pct(totals.utmVisitors, totals.visitors)})`],
               ['کمپین‌ها', fa(report.byCampaign.filter((c) => c.campaign).length)],
+              ['سفارش پرداخت‌شده', fa(orders.paid)],
+              ['مبلغ پرداخت‌شده', money(orders.revenue)],
+              ['پرداخت از لینک UTM', `${money(orders.utmRevenue)} (${pct(orders.utmRevenue, orders.revenue)})`],
             ].map(([label, value]) => (
               <div key={label} className="card" style={{ padding: 14, textAlign: 'start' }}>
                 <div className="muted" style={{ fontSize: 12 }}>{label}</div>
@@ -254,7 +261,7 @@ export default function AdminPageReport() {
           </Panel>
 
           <Panel title="به تفکیک کمپین" sub="همه کمپین‌های سایت در این بازه (utm_campaign)">
-            <Table head={['کمپین', 'منبع‌ها', 'تاریخ‌های لینک', 'بازدیدکننده', 'بازدید', 'صفحه‌ها', 'اولین / آخرین روز']} empty={!report.byCampaign.length}>
+            <Table head={['کمپین', 'منبع‌ها', 'تاریخ‌های لینک', 'بازدیدکننده', 'بازدید', 'صفحه‌ها', 'سفارش پرداخت‌شده', 'مبلغ', 'اولین / آخرین روز']} empty={!report.byCampaign.length}>
               {report.byCampaign.map((c) => (
                 <tr key={c.campaign || '-'} style={{ cursor: 'pointer' }} onClick={() => narrow({ campaign: c.campaign || '-' })}>
                   <td dir="ltr" style={{ textAlign: 'start' }}>{c.campaign ? <strong>{c.campaign}</strong> : none}</td>
@@ -263,6 +270,8 @@ export default function AdminPageReport() {
                   <td><strong>{fa(c.visitors)}</strong></td>
                   <td>{fa(c.views)}</td>
                   <td>{fa(c.pages)}</td>
+                  <td>{fa(c.paidOrders)}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{money(c.revenue)}</td>
                   <td style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{dayLabel(c.firstDay)} — {dayLabel(c.lastDay)}</td>
                 </tr>
               ))}
@@ -270,7 +279,7 @@ export default function AdminPageReport() {
           </Panel>
 
           <Panel title="به تفکیک تاریخ لینک" sub="utm_date هر لینک، جدیدترین اول">
-            <Table head={['تاریخ لینک', 'کمپین‌ها', 'بازدیدکننده', 'بازدید', 'صفحه‌ها']} empty={!report.byUtmDate.length}>
+            <Table head={['تاریخ لینک', 'کمپین‌ها', 'بازدیدکننده', 'بازدید', 'صفحه‌ها', 'سفارش پرداخت‌شده', 'مبلغ']} empty={!report.byUtmDate.length}>
               {report.byUtmDate.map((d) => (
                 <tr key={d.utmDate || '-'} style={{ cursor: 'pointer' }} onClick={() => narrow({ utmDate: d.utmDate || '-' })}>
                   <td>{d.utmDate ? <strong title={d.utmDate}>{utmDateLabel(d.utmDate)}</strong> : <span className="muted">بدون utm_date</span>}</td>
@@ -278,6 +287,8 @@ export default function AdminPageReport() {
                   <td><strong>{fa(d.visitors)}</strong></td>
                   <td>{fa(d.views)}</td>
                   <td>{fa(d.pages)}</td>
+                  <td>{fa(d.paidOrders)}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{money(d.revenue)}</td>
                 </tr>
               ))}
             </Table>
@@ -285,13 +296,15 @@ export default function AdminPageReport() {
 
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 16 }}>
             <Panel title="کمپین × تاریخ لینک" sub="هر لینک منتشرشده: کمپین و utm_date آن">
-              <Table head={['کمپین', 'تاریخ لینک', 'بازدیدکننده', 'بازدید']} empty={!report.campaignByDate.length}>
+              <Table head={['کمپین', 'تاریخ لینک', 'بازدیدکننده', 'بازدید', 'پرداخت', 'مبلغ']} empty={!report.campaignByDate.length}>
                 {report.campaignByDate.map((r) => (
                   <tr key={`${r.campaign}|${r.utmDate}`} style={{ cursor: 'pointer' }} onClick={() => narrow({ campaign: r.campaign || '-', utmDate: r.utmDate || '-' })}>
                     <td dir="ltr" style={{ textAlign: 'start' }}>{r.campaign || none}</td>
                     <td>{utmDateLabel(r.utmDate)}</td>
                     <td><strong>{fa(r.visitors)}</strong></td>
                     <td>{fa(r.views)}</td>
+                    <td>{fa(r.paidOrders)}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{money(r.revenue)}</td>
                   </tr>
                 ))}
               </Table>
@@ -312,8 +325,8 @@ export default function AdminPageReport() {
           </div>
 
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 16 }}>
-            <Panel title="صفحات" sub="«ورود» یعنی بازدید آن بازدیدکننده از همین صفحه شروع شده است">
-              <Table head={['صفحه', 'بازدیدکننده', 'بازدید', 'ورود']} empty={!report.pages.length}>
+            <Panel title="صفحات" sub="«ورود» یعنی بازدید آن بازدیدکننده از همین صفحه شروع شده است؛ «زمان» میانگین زمانی است که هر بازدیدکننده صفحه را باز و جلوی چشم داشته، و «اسکرول» میانگین بیشترین عمقی که پایین رفته">
+              <Table head={['صفحه', 'بازدیدکننده', 'بازدید', 'ورود', 'زمان', 'اسکرول']} empty={!report.pages.length}>
                 {report.pages.map((p) => (
                   <tr key={p.path}>
                     <td dir="ltr" style={{ textAlign: 'start', maxWidth: 320, wordBreak: 'break-all' }}>
@@ -325,6 +338,8 @@ export default function AdminPageReport() {
                     <td><strong>{fa(p.visitors)}</strong></td>
                     <td>{fa(p.views)}</td>
                     <td>{fa(p.entries)}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{duration(p.avgSec)}</td>
+                    <td>{p.avgScroll == null ? '—' : `${fa(p.avgScroll)}٪`}</td>
                   </tr>
                 ))}
               </Table>
@@ -335,6 +350,37 @@ export default function AdminPageReport() {
                 total={totals.visitors}
                 rows={report.bySource.map((s) => ({ key: `${s.source}|${s.medium}`, label: s.source ? `${s.source}${s.medium ? ` / ${s.medium}` : ''}` : 'بدون UTM', count: s.visitors }))}
               />
+            </Panel>
+          </div>
+
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 16 }}>
+            <Panel title="کلیک‌ها" sub="لینک‌ها و دکمه‌ها: تماس، واتساپ، تلگرام، اینستاگرام، لینک‌های بیرونی، دانلود و ناوبری داخل سایت">
+              <Table head={['نوع', 'متن', 'مقصد', 'بازدیدکننده', 'کلیک']} empty={!report.clicks?.length}>
+                {(report.clicks || []).map((c) => (
+                  <tr key={`${c.kind}|${c.label}|${c.target}`}>
+                    <td style={{ whiteSpace: 'nowrap' }}>{CLICK_KIND[c.kind] || c.kind}</td>
+                    <td style={{ maxWidth: 220 }}>{c.label || '—'}</td>
+                    <td dir="ltr" style={{ textAlign: 'start', maxWidth: 260, wordBreak: 'break-all', fontSize: 12 }}>{c.target || '—'}</td>
+                    <td><strong>{fa(c.visitors)}</strong></td>
+                    <td>{fa(c.clicks)}</td>
+                  </tr>
+                ))}
+              </Table>
+            </Panel>
+
+            <Panel title="فرم‌ها" sub="بازدیدکنندگانی که فرم را شروع کردند، فرستادند، یا نیمه‌کاره رها کردند">
+              <Table head={['فرم', 'صفحه', 'شروع', 'ارسال', 'رها شده', 'نرخ ارسال']} empty={!report.forms?.length}>
+                {(report.forms || []).map((f) => (
+                  <tr key={`${f.form}|${f.path}`}>
+                    <td>{f.form || '—'}</td>
+                    <td dir="ltr" style={{ textAlign: 'start', wordBreak: 'break-all' }}>{f.path}</td>
+                    <td><strong>{fa(f.started)}</strong></td>
+                    <td>{fa(f.submitted)}</td>
+                    <td>{fa(f.abandoned)}</td>
+                    <td>{pct(f.submitted, f.started)}</td>
+                  </tr>
+                ))}
+              </Table>
             </Panel>
           </div>
 

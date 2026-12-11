@@ -1,6 +1,8 @@
 // Where a visitor came from (UTM campaign, landing page, referrer), kept in the browser
 // so a form filled pages later still tells the CRM which campaign brought them.
 
+import { visitorId } from '@/lib/visitor.js'
+
 const STORAGE_KEY = 'kiawosch.attribution'
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 // utm_date is not a standard UTM key: the date a link was published, so posts of one
@@ -45,11 +47,18 @@ export function captureAttribution() {
   }
 }
 
-/** `{ utm?, landingPage?, referrer? }` for a form submission, or `{}`. */
+/**
+ * `{ utm?, landingPage?, referrer?, visitorId }` for a form submission or an order, or
+ * `{}` on the server. `visitorId` ties it to this browser's page views (lib/track.js).
+ */
 export function getAttribution() {
   if (typeof window === 'undefined') return {}
-  const saved = read()
-  if (!saved) return {}
-  const { utm, landingPage, referrer } = saved
-  return { ...(utm ? { utm } : {}), ...(landingPage ? { landingPage } : {}), ...(referrer ? { referrer } : {}) }
+  const { utm, landingPage, referrer } = read() || {}
+  return { ...(utm ? { utm } : {}), ...(landingPage ? { landingPage } : {}), ...(referrer ? { referrer } : {}), visitorId: visitorId() }
+}
+
+/** `{ utm? }` alone, for analytics events. */
+export function getUtm() {
+  if (typeof window === 'undefined') return undefined
+  return read()?.utm
 }

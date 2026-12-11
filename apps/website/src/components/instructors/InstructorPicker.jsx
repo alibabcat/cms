@@ -247,6 +247,7 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
                 autoPlay
                 preload="auto"
                 aria-hidden="true"
+                data-tracked=""
                 onEnded={() => setClipDone((d) => ({ ...d, [teacher.slug]: true }))}
                 onError={() => setClipDone((d) => ({ ...d, [teacher.slug]: true }))}
               />

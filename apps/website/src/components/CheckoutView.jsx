@@ -22,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { JalaliDateInput } from '@/components/ui/jalali-date-input'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 import { isValidNationalCode } from '@/lib/validators.js'
+import { getAttribution } from '@/lib/attribution.js'
 import iranLocations from '@/data/iran-locations.json'
 
 const IRAN_PROVINCES = Object.keys(iranLocations)
@@ -367,6 +368,8 @@ export default function CheckoutView({ events = [] }) {
         ...form,
         items: [event ? { eventId: event.id } : { erpProductId: courseOffer.course.id, ...(course.preRegistration ? { consultationDay } : {}) }],
         couponCode: coupon?.code,
+        // The campaign that brought the buyer, so the payment is credited to it.
+        attribution: getAttribution(),
       })
       if (!res?.payUrl) throw Object.assign(new Error('آدرس درگاه پرداخت دریافت نشد'), { noPayUrl: true, res })
       // Loading stays on until the browser has left for the gateway.

@@ -1,4 +1,5 @@
 import { sendLeadToCrm } from './crm.js'
+import { visitorJourney } from './visitor-journey.js'
 import { QUESTIONS, TEMPERATURE_LABELS, answerSummary, answerText, questionnaireSnapshot } from '../lib/questionnaire.js'
 
 const keyOf = (id) => String(id)
@@ -85,7 +86,11 @@ export async function sendQuestionnaireLeadToCrm(submission) {
   // The campaign that brought the visitor, sent the way contact-form leads send it.
   const attribution = submission.attribution && typeof submission.attribution === 'object' && !Array.isArray(submission.attribution) ? submission.attribution : {}
 
+  const ids = [submission.visitorId, attribution.visitorId].filter(Boolean)
+  const journey = ids.length || submission.userId ? await visitorJourney({ visitorIds: ids, userId: submission.userId || undefined }) : null
+
   return sendLeadToCrm({
+    journey,
     utm: attribution.utm,
     landingPage: attribution.landingPage,
     referrer: attribution.referrer,

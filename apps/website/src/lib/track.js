@@ -1,6 +1,7 @@
 'use client'
 
-import { getAttribution } from '@/lib/attribution.js'
+import { getUtm } from '@/lib/attribution.js'
+import { visitorId } from '@/lib/visitor.js'
 
 // «الان وقتشه» analytics from the browser (server: routes/analytics.js). Events are
 // anonymous: a random id kept in this browser, the page, the device class and the
@@ -10,29 +11,15 @@ import { getAttribution } from '@/lib/attribution.js'
 // Events are batched and sent a moment later, or when the page is hidden, so tracking
 // never holds up a click.
 
-const VISITOR_KEY = 'kiawosch.visitorId'
-const ENDPOINT = '/api/analytics/events'
+// A neutral path (the server also takes /api/analytics/events): ad blockers drop
+// requests whose URL says analytics.
+const ENDPOINT = '/api/s/e'
 const FLUSH_MS = 1500
 const MAX_BATCH = 25
 
 let queue = []
 let timer = null
 let listening = false
-
-function visitorId() {
-  try {
-    let id = localStorage.getItem(VISITOR_KEY)
-    if (!id || !/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
-      id = (crypto.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '')
-      localStorage.setItem(VISITOR_KEY, id)
-    }
-    return id
-  } catch {
-    // Storage blocked: a per-page id still counts this page's events once.
-    visitorId.fallback ||= `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
-    return visitorId.fallback
-  }
-}
 
 function device() {
   const w = window.innerWidth || 1024
@@ -46,7 +33,7 @@ function flush() {
   timer = null
   if (!queue.length) return
   const events = queue.splice(0, MAX_BATCH)
-  const { utm } = getAttribution()
+  const utm = getUtm()
   const body = JSON.stringify({
     visitorId: visitorId(),
     device: device(),
@@ -66,11 +53,15 @@ function flush() {
 
 /**
  * Records one event: `name` from the server's EVENT_NAMES, with any of `courseId`,
- * `instructor` (slug) and `videoId`.
+ * `instructor` (slug), `videoId`, `kind`, `label`, `target`, `durationSec` and `scrollPct`.
  */
 export function track(name, props = {}) {
   if (typeof window === 'undefined') return
   queue.push({ name, path: location.pathname, ...props })
+  flushSoon()
+}
+
+function flushSoon() {
   if (!listening) {
     listening = true
     addEventListener('pagehide', flush)
@@ -78,6 +69,11 @@ export function track(name, props = {}) {
   }
   if (queue.length >= MAX_BATCH) flush()
   else if (!timer) timer = setTimeout(flush, FLUSH_MS)
+}
+
+/** Sends what is queued now: for an event recorded while the page is being left. */
+export function flushNow() {
+  flush()
 }
 
 /** Records `name` at most once per page load for this key (a section coming into view, say). */

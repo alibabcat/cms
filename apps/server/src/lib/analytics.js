@@ -9,7 +9,15 @@ import { normalizeUtmDate } from './utm.js'
 
 /** The funnel, in order, then the other interactions. */
 export const FUNNEL = ['course_view', 'picker_view', 'card_select', 'profile_view', 'instructor_choose', 'checkout_view']
-export const EVENT_NAMES = [...FUNNEL, 'video_play', 'video_complete', 'compare_add', 'favorite_add', 'consult_request', 'page_view']
+export const EVENT_NAMES = [
+  ...FUNNEL,
+  'video_play', 'video_complete', 'compare_add', 'favorite_add', 'consult_request',
+  // Site-wide, from components/AttributionCapture.jsx and lib/site-tracking.js.
+  'page_view', 'page_leave', 'click', 'form_start', 'form_submit', 'form_abandon',
+]
+
+/** What a click was on (lib/site-tracking.js on the site decides). */
+export const CLICK_KINDS = ['internal', 'outbound', 'tel', 'whatsapp', 'telegram', 'instagram', 'email', 'download', 'button']
 
 export const EVENT_LABEL = {
   course_view: 'بازدید صفحه دوره',
@@ -24,6 +32,11 @@ export const EVENT_LABEL = {
   favorite_add: 'افزودن به علاقه‌مندی',
   consult_request: 'درخواست مشاوره',
   page_view: 'بازدید صفحه',
+  page_leave: 'خروج از صفحه',
+  click: 'کلیک',
+  form_start: 'شروع فرم',
+  form_submit: 'ارسال فرم',
+  form_abandon: 'رها کردن فرم',
 }
 
 export const DEVICES = ['mobile', 'tablet', 'desktop']
@@ -31,6 +44,7 @@ export const MAX_EVENTS_PER_REQUEST = 25
 
 const VISITOR_RE = /^[A-Za-z0-9_-]{8,64}$/
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const bound = (v, max) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(0, Math.round(Number(v)))) : 0)
 const clip = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 /**
@@ -73,6 +87,7 @@ export function cleanEvents(body = {}) {
     if (!e || !EVENT_NAMES.includes(e.name)) continue
     const instructor = clip(e.instructor, 80).toLowerCase()
     const path = cleanPath(e.path)
+    const kind = clip(e.kind, 60)
     rows.push({
       ...shared,
       name: e.name,
@@ -80,6 +95,12 @@ export function cleanEvents(body = {}) {
       instructor: SLUG_RE.test(instructor) ? instructor : '',
       videoId: clip(String(e.videoId ?? ''), 120),
       path,
+      kind: e.name === 'click' ? (CLICK_KINDS.includes(kind) ? kind : 'button') : kind,
+      label: clip(e.label, 150).replace(/\s+/g, ' '),
+      target: clip(e.target, 300),
+      // A tab left open for a day is not a day of reading: capped at 2 hours.
+      durationSec: e.name === 'page_leave' ? bound(e.durationSec, 7200) : 0,
+      scrollPct: e.name === 'page_leave' ? bound(e.scrollPct, 100) : 0,
     })
   }
   return { rows }
@@ -154,4 +175,47 @@ export function instructorRows(groups, instructors = []) {
       choiceToCheckout: rate(v('checkout_view'), v('instructor_choose')),
     }
   })
+}
+
+/** Paid orders and revenue summed per campaign, per utm_date, per source and per campaign x date. */
+export function orderSums(rows) {
+  const sums = { byCampaign: new Map(), byUtmDate: new Map(), bySource: new Map(), byCampaignDate: new Map() }
+  const add = (map, key, r) => {
+    const s = map.get(key) || { paidOrders: 0, revenue: 0 }
+    s.paidOrders += Number(r.paid) || 0
+    s.revenue += Number(r.revenue) || 0
+    map.set(key, s)
+  }
+  for (const r of rows) {
+    add(sums.byCampaign, r.campaign, r)
+    add(sums.byUtmDate, r.utmDate, r)
+    add(sums.bySource, `${r.source}|${r.medium}`, r)
+    add(sums.byCampaignDate, `${r.campaign}|${r.utmDate}`, r)
+  }
+  return sums
+}
+
+/**
+ * Report rows with their paid orders and revenue; a campaign that sold in the range
+ * but had no page views in it is added, so no payment goes missing from the table.
+ */
+export function withSales(rows, sums, keyOf, blank, keep = () => true) {
+  const out = rows.map((r) => ({ ...r, paidOrders: sums.get(keyOf(r))?.paidOrders || 0, revenue: sums.get(keyOf(r))?.revenue || 0 }))
+  const seen = new Set(rows.map(keyOf))
+  for (const [key, s] of sums) if (!seen.has(key) && keep(key)) out.push({ ...blank(key), ...s })
+  return out
+}
+
+/** Form events as one row per form and page: visitors who started, sent and left it half-filled. */
+export function formRows(rows) {
+  const by = new Map()
+  for (const r of rows) {
+    const key = `${r.form}|${r.path}`
+    const row = by.get(key) || { form: r.form, path: r.path, started: 0, submitted: 0, abandoned: 0 }
+    if (r.name === 'form_start') row.started += r.visitors
+    if (r.name === 'form_submit') row.submitted += r.visitors
+    if (r.name === 'form_abandon') row.abandoned += r.visitors
+    by.set(key, row)
+  }
+  return [...by.values()].sort((a, b) => b.started - a.started || b.submitted - a.submitted)
 }

@@ -132,6 +132,8 @@ export default function VideoPlayer({ src, sources = [], poster, captions, title
         preload="none"
         playsInline
         aria-label={title || 'ویدئو'}
+        // Recorded here with its teacher (record above); lib/site-tracking.js skips it.
+        data-tracked={track?.videoId ? '' : undefined}
         onPlay={() => record('play')}
         onEnded={() => record('complete')}
         onLoadedMetadata={(e) => {

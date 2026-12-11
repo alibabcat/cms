@@ -7,6 +7,7 @@ import { cleanAttribution, normalizeMobile } from '../services/crm.js'
 import { syncQuestionnaireLead } from '../services/questionnaire-sync.js'
 import { questionnaireStats } from '../lib/questionnaire-stats.js'
 import { QUESTION_COUNT, answerCounts, assessmentReport, questionnaireSnapshot, scoreAnswers, validateAnswers } from '../lib/questionnaire.js'
+import { linkVisitor, visitorJourney } from '../services/visitor-journey.js'
 
 const router = Router()
 
@@ -109,6 +110,8 @@ router.post('/start', async (req, res) => {
   // The campaign (UTM), landing page and referrer the browser remembered from the
   // visitor's arrival, so sales can see which campaign brought each assessment.
   const attribution = cleanAttribution(req.body)
+  const visitorId = attribution?.visitorId || ''
+  if (userId && visitorId) linkVisitor(visitorId, userId)
 
   // Going back from question one fixes a typo in the contact details without
   // orphaning the draft: the browser proves ownership with its token and the
@@ -127,6 +130,7 @@ router.post('/start', async (req, res) => {
           userAgent: String(req.headers['user-agent'] || '').slice(0, 500),
           ...(userId ? { userId } : {}),
           ...(attribution && !previous.attribution ? { attribution } : {}),
+          ...(visitorId && !previous.visitorId ? { visitorId } : {}),
           ...(contactChanged && previous.crmStatus === 'SYNCED' ? { crmStatus: 'PENDING', crmAttempts: 0, crmError: null } : {}),
         },
       })
@@ -143,6 +147,7 @@ router.post('/start', async (req, res) => {
       userId,
       answers: {},
       ...(attribution ? { attribution } : {}),
+      visitorId,
       ip,
       userAgent: String(req.headers['user-agent'] || '').slice(0, 500),
     },
@@ -225,7 +230,10 @@ router.post('/:id/complete', async (req, res) => {
   if (contactError && submission.status !== 'COMPLETED') return res.status(400).json({ message: contactError, field: 'contact' })
   const me = submission.userId ? null : await sessionUser(req).catch(() => null)
   // A draft started before attribution was recorded picks it up here.
-  const attribution = submission.attribution ? null : cleanAttribution(req.body)
+  const sent = cleanAttribution(req.body)
+  const attribution = submission.attribution ? null : sent
+  const visitorId = submission.visitorId ? '' : sent?.visitorId || ''
+  if (me?.id && sent?.visitorId) linkVisitor(sent.visitorId, me.id)
 
   const score = scoreAnswers(validation.answers)
   // Completion is idempotent: a retried or double-clicked final submit must not
@@ -238,6 +246,7 @@ router.post('/:id/complete', async (req, res) => {
       ...contact,
       ...(me?.id ? { userId: me.id } : {}),
       ...(attribution ? { attribution } : {}),
+      ...(visitorId ? { visitorId } : {}),
       progress: 100,
       status: 'COMPLETED',
       completedAt: submission.completedAt || new Date(),
@@ -337,7 +346,7 @@ router.get('/admin/:id', authRequired, adminOnly, async (req, res) => {
   if (!id) return res.status(404).json({ message: 'پرسشنامه یافت نشد' })
   const row = await prisma.questionnaireSubmission.findUnique({
     where: { id },
-    select: { ...ADMIN_LIST_FIELDS, answers: true, ip: true, user: true },
+    select: { ...ADMIN_LIST_FIELDS, answers: true, ip: true, user: true, visitorId: true },
   })
   if (!row) return res.status(404).json({ message: 'پرسشنامه یافت نشد' })
 
@@ -355,8 +364,11 @@ router.get('/admin/:id', authRequired, adminOnly, async (req, res) => {
       email: identity?.email || null,
     }
   }
+  // The pages and campaigns before this questionnaire, from this browser and any other
+  // the account signed in from.
+  const journey = await visitorJourney({ visitorIds: [row.visitorId, row.attribution?.visitorId].filter(Boolean), userId: row.userId || undefined })
   const { answers: _a, user: _u, ...rest } = row
-  res.json({ ...rest, account, questions: snapshot.questions, report: row.status === 'COMPLETED' ? assessmentReport(answers) : null })
+  res.json({ ...rest, account, journey, questions: snapshot.questions, report: row.status === 'COMPLETED' ? assessmentReport(answers) : null })
 })
 
 // Send one lead to the CRM again, whatever its earlier outcome. The attempt

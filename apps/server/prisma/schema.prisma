@@ -147,9 +147,15 @@ model Order {
   // when the ERP booked it. Paid with a day but no erpBookingAt is retried until it is.
   consultationDay  String?
   erpBookingAt     DateTime?
+  // The buyer's browser (lib/attribution.js on the site): { utm, landingPage, referrer }
+  // and the anonymous analytics id, so a payment is credited to the campaign that brought it.
+  attribution   Json?
+  visitorId     String      @default("")
   createdAt     DateTime    @default(now())
   user          User?       @relation(fields: [userId], references: [id])
   items         OrderItem[]
+
+  @@index([visitorId])
 }
 
 model OrderItem {
@@ -200,6 +206,7 @@ model Message {
   subject     String?
   form        String?
   attribution Json?     // { utm, landingPage, referrer } from the visitor's browser
+  visitorId   String    @default("") // the browser's analytics id (AnalyticsEvent)
   // Rows from before the retry existed are UNKNOWN and never resent; new rows start PENDING.
   crmStatus   String    @default("UNKNOWN") // UNKNOWN, PENDING, SYNCED, SKIPPED, FAILED, INVALID
   crmAttempts Int       @default(0)
@@ -240,6 +247,7 @@ model QuestionnaireSubmission {
   // { utm, landingPage, referrer } from the visitor's browser (lib/attribution.js),
   // the campaign that brought them; null when the browser had none.
   attribution    Json?
+  visitorId      String    @default("") // the browser's analytics id (AnalyticsEvent)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   completedAt    DateTime?
@@ -417,8 +425,16 @@ model AnalyticsEvent {
   content    String   @default("") // utm_content
   utmDate    String   @default("") // utm_date: free text, the date a link was published
   path       String   @default("")
+  // click: internal, outbound, tel, whatsapp, telegram, instagram, email, download or
+  // button; form_*: the form's name; video_*: html5 for a video outside the instructor player.
+  kind       String   @default("")
+  label      String   @default("") // the clicked text, or the form's label
+  target     String   @default("") // the link's address
+  durationSec Int     @default(0)  // page_leave: seconds the page was visible
+  scrollPct  Int      @default(0)  // page_leave: how far down the page was read, 0-100
   createdAt  DateTime @default(now())
 
+  @@index([visitorId, createdAt])
   @@index([name, createdAt])
   @@index([instructor, createdAt])
   @@index([courseId, createdAt])
@@ -428,6 +444,18 @@ model AnalyticsEvent {
 // A student whose experience is published as a testimonial, managed in /admin/students.
 // The name is shown only when `showName` (the student agreed to it); `consentNote`
 // records where the signed consent is kept and is never sent to the public site.
+// A browser's analytics id seen while signed in to a site account: how a person's
+// anonymous page views and campaigns are tied to them. One row per browser and account.
+model VisitorIdentity {
+  visitorId  String
+  userId     Int
+  firstSeen  DateTime @default(now())
+  lastSeen   DateTime @default(now())
+
+  @@id([visitorId, userId])
+  @@index([userId])
+}
+
 model Student {
   id          Int      @id @default(autoincrement())
   name        String

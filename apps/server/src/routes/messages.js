@@ -11,7 +11,7 @@ function text(value, max) {
 }
 
 router.post('/', async (req, res) => {
-  const { name, phone, message, email, subject, source, utm, landingPage, referrer } = req.body || {}
+  const { name, phone, message, email, subject, source, utm, landingPage, referrer, visitorId } = req.body || {}
   const cleanName = String(name || '').trim()
   const cleanPhone = String(phone || '').trim()
   const cleanMessage = String(message || '').trim()
@@ -21,7 +21,7 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ message: 'نام، شماره تماس و پیام الزامی هستند' })
   }
 
-  const attribution = cleanAttribution({ utm, landingPage, referrer })
+  const attribution = cleanAttribution({ utm, landingPage, referrer, visitorId })
 
   // 1. Save locally first, with everything the CRM needs, so a failed send can be retried.
   let msg
@@ -35,6 +35,7 @@ router.post('/', async (req, res) => {
         subject: text(cleanSubject, 200),
         form: text(source, 200),
         attribution: attribution || undefined,
+        visitorId: attribution?.visitorId || '',
         crmStatus: 'PENDING',
       },
     })

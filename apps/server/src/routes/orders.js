@@ -14,6 +14,8 @@ import { issueProforma, erpCourse, reportDeposit, openGatheringCase, openPreRegi
 import { withIdentity } from '../lib/sso-account.js'
 import { logCheckoutError, logFailures } from '../lib/checkout-log.js'
 import { getClientIp } from '../middleware/auth.js'
+import { cleanAttribution } from '../services/crm.js'
+import { linkVisitor } from '../services/visitor-journey.js'
 
 const router = Router()
 
@@ -327,6 +329,12 @@ async function createOrder(req, res) {
     })
   }
 
+  // The campaign the buyer's browser remembered and its analytics id (lib/attribution.js
+  // on the site), so the payment is credited to the campaign in the page report.
+  const attribution = cleanAttribution(req.body?.attribution)
+  const tracking = { ...(attribution ? { attribution } : {}), visitorId: attribution?.visitorId || '' }
+  if (tracking.visitorId) linkVisitor(tracking.visitorId, user.id)
+
   // The phone is never taken from the request body: it is the SSO's verified number.
   const customerPhone = user.phone
   if (!customerName) {
@@ -350,6 +358,7 @@ async function createOrder(req, res) {
         customerName, customerPhone, customerEmail: customerEmail || '', note: note || '',
         nationalCode: String(nationalCode).trim(), birthDate: String(birthDate).trim(), fatherName: String(fatherName).trim(),
         province: String(province).trim(), city: String(city).trim(), address: String(address).trim(),
+        ...tracking,
       }
       // Charges the بیعانه via Zibal when > 0, or marks done without the gateway when 0. A pre-registration pays its fixed deposit.
       return await chargeOrder(res, await createCourseRegistration(user, fields, { ...courseItem, consultationDay: courseItem.consultationDay ?? req.body?.consultationDay }), null)
@@ -489,6 +498,7 @@ async function createOrder(req, res) {
           discount,
           couponCode: crmCode || appliedCoupon?.code || null,
           total,
+          ...tracking,
           items: { create: orderItems },
         },
         include: { items: true },

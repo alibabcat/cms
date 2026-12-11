@@ -3,6 +3,7 @@
 
 import { CRM_INBOUND_URL, CRM_API_KEY } from '../config.js'
 import { normalizeUtmDate } from '../lib/utm.js'
+import { journeyText } from '../lib/journey.js'
 
 export function normalizeMobile(phone) {
   if (!phone) return ''
@@ -19,6 +20,7 @@ export function normalizeMobile(phone) {
 // NOTE: `source` must be a lead-source CODE defined in the CRM
 // (website / instagram / telegram / referral / ad / call / manual), not a label.
 const UTM_KEY = /^utm_[a-z]{1,20}$/
+const VISITOR_ID = /^[A-Za-z0-9_-]{8,64}$/
 
 function cleanText(value, max) {
   const text = typeof value === 'string' ? value.trim() : ''
@@ -38,7 +40,7 @@ export function cleanUtm(utm) {
 }
 
 /**
- * `{ utm?, landingPage?, referrer? }` from a form body (as lib/attribution.js on the
+ * `{ utm?, landingPage?, referrer?, visitorId? }` from a form body (as lib/attribution.js on the
  * site sends it), cleaned for storage, or null when there is nothing to keep.
  */
 export function cleanAttribution(body) {
@@ -46,13 +48,17 @@ export function cleanAttribution(body) {
   const utm = cleanUtm(body.utm)
   const landingPage = cleanText(body.landingPage, 500)
   const referrer = cleanText(body.referrer, 500)
-  const attribution = { ...(utm ? { utm } : {}), ...(landingPage ? { landingPage } : {}), ...(referrer ? { referrer } : {}) }
+  // The browser's analytics id (AnalyticsEvent.visitorId): ties the form to the pages
+  // and campaigns before it.
+  const visitorId = VISITOR_ID.test(cleanText(body.visitorId, 64)) ? cleanText(body.visitorId, 64) : ''
+  const attribution = { ...(utm ? { utm } : {}), ...(landingPage ? { landingPage } : {}), ...(referrer ? { referrer } : {}), ...(visitorId ? { visitorId } : {}) }
   return Object.keys(attribution).length ? attribution : null
 }
 
 // `form`, `utm`, `landingPage` and `referrer` describe this one submission; the CRM lists
 // each submission on the lead (customValues.formSubmissions) with its message and campaign.
-export async function sendLeadToCrm({ name, phone, email, subject, message, source = 'website', form, utm, landingPage, referrer, submittedAt, customValues = {} }) {
+// `journey` (lib/journey.js) is the person's path through the site before the form.
+export async function sendLeadToCrm({ name, phone, email, subject, message, source = 'website', form, utm, landingPage, referrer, submittedAt, journey, customValues = {} }) {
   if (!CRM_INBOUND_URL || !CRM_API_KEY) {
     console.log('[CRM] CRM not configured (missing URL or API key); skipping lead sync.')
     return { ok: true, skipped: true }
@@ -84,6 +90,7 @@ export async function sendLeadToCrm({ name, phone, email, subject, message, sour
       ...(cleanUtm(utm) ? { utm: cleanUtm(utm) } : {}),
       ...(cleanText(landingPage, 500) ? { landingPage: cleanText(landingPage, 500) } : {}),
       ...(cleanText(referrer, 500) ? { referrer: cleanText(referrer, 500) } : {}),
+      ...(journey ? { websiteJourney: journey, websiteJourneyText: journeyText(journey) } : {}),
     },
   }
 

@@ -105,6 +105,32 @@ function SourceCell({ row }) {
   )
 }
 
+const JOURNEY_DAY = (iso) => new Date(iso).toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' })
+const utmLine = (u) => [u.source, u.medium, u.campaign, u.utmDate].filter(Boolean).join(' / ')
+
+// The visitor's path through the site before this questionnaire (lib/journey.js on the
+// server): first visit and campaign, every campaign since, pages read and actions.
+function JourneyBox({ journey: j }) {
+  if (j === undefined) return null
+  if (!j) return <Row label="مسیر بازدید" value="بازدیدی از این مرورگر ثبت نشده است" />
+  return (
+    <div className="card" style={{ padding: 12, background: 'var(--bg-2)', fontSize: 12.5, lineHeight: 1.9, textAlign: 'start' }}>
+      <strong>مسیر بازدید در سایت</strong>
+      <div>اولین بازدید: {JOURNEY_DAY(j.firstSeen)}{j.firstTouch && utmLine(j.firstTouch) ? <> از <span dir="ltr">{utmLine(j.firstTouch)}</span></> : ' (ورود مستقیم)'}{j.firstTouch?.landingPage ? <> — <span dir="ltr">{j.firstTouch.landingPage}</span></> : null}</div>
+      <div>آخرین بازدید: {JOURNEY_DAY(j.lastSeen)} · {fa(j.days)} روز · {fa(j.pageViews)} بازدید صفحه{j.readingMinutes ? ` · ${fa(j.readingMinutes)} دقیقه مطالعه` : ''}</div>
+      {j.campaigns?.length ? (
+        <div>کمپین‌ها: {j.campaigns.map((c) => <span key={`${utmLine(c)}|${c.content}`} className="badge" dir="ltr" style={{ marginInlineEnd: 4 }}>{utmLine(c)}</span>)}</div>
+      ) : null}
+      {j.pages?.length ? (
+        <div>صفحات: {j.pages.slice(0, 10).map((p) => <span key={p.path} className="badge" dir="ltr" style={{ marginInlineEnd: 4 }}>{p.path} ×{p.views}</span>)}</div>
+      ) : null}
+      {j.videoPlays || j.contactClicks || j.formsSubmitted ? (
+        <div className="muted">{[j.videoPlays && `${fa(j.videoPlays)} پخش ویدئو`, j.contactClicks && `${fa(j.contactClicks)} کلیک تماس/پیام‌رسان`, j.formsSubmitted && `${fa(j.formsSubmitted)} فرم ارسال‌شده`].filter(Boolean).join(' · ')}</div>
+      ) : null}
+    </div>
+  )
+}
+
 export default function AdminQuestionnaires() {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
@@ -440,6 +466,7 @@ export default function AdminQuestionnaires() {
                 )}
                 <Row label="صفحه ورود" value={attributionOf(detail).landingPage} ltr />
                 <Row label="ارجاع‌دهنده" value={attributionOf(detail).referrer} ltr />
+                <JourneyBox journey={detail.journey} />
                 <div className="row-between" style={{ gap: 12 }}>
                   <span className="muted">CRM:</span>
                   <span className="row" style={{ gap: 8, alignItems: 'center' }}>

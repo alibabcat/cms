@@ -24,7 +24,7 @@ import otpRoutes from './routes/otp.js'
 import questionnaireRoutes from './routes/questionnaire.js'
 import instructorRoutes from './routes/instructors.js'
 import studentRoutes from './routes/students.js'
-import analyticsRoutes from './routes/analytics.js'
+import analyticsRoutes, { ingestEvents } from './routes/analytics.js'
 import staffRoutes from './routes/staff.js'
 import { syncStaleQuestionnaireLeads } from './services/questionnaire-sync.js'
 import { retryUnsyncedMessages } from './services/contact-sync.js'
@@ -77,6 +77,8 @@ app.use('/api/questionnaire', questionnaireRoutes)
 app.use('/api/instructors', instructorRoutes)
 app.use('/api/students', studentRoutes)
 app.use('/api/analytics', analyticsRoutes)
+// The same events intake on a neutral path: ad blockers drop requests to /analytics/.
+app.post('/api/s/e', ...ingestEvents)
 app.use('/api/staff', staffRoutes)
 // Server-to-server only (the academy portal); see routes/service.js.
 app.use('/api/service', serviceRoutes)

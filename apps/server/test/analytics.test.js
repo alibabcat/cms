@@ -99,3 +99,50 @@ test('page paths are decoded, without query or trailing slash, and only site pat
   assert.equal(a.cleanPath('https://evil.example'), '')
   assert.equal(a.cleanPath('/bad%E0%A4%A'), '/bad%E0%A4%A')
 })
+
+test('clicks, forms and leaving a page keep their fields; nonsense is bounded', () => {
+  const { rows } = a.cleanEvents({
+    visitorId: 'visitor-12345',
+    events: [
+      { name: 'click', path: '/courses', kind: 'whatsapp', label: '  پیام   در واتساپ ', target: 'https://wa.me/989121234567' },
+      { name: 'click', path: '/', kind: 'something-else', label: 'x' },
+      { name: 'form_start', path: '/contact', kind: 'contact', label: 'contact' },
+      { name: 'page_leave', path: '/courses', durationSec: 99999, scrollPct: 140 },
+      { name: 'page_leave', path: '/courses', durationSec: 'abc', scrollPct: -5 },
+      { name: 'click', path: '/', durationSec: 50 },
+    ],
+  })
+  assert.equal(rows.length, 6)
+  assert.deepEqual([rows[0].kind, rows[0].label, rows[0].target], ['whatsapp', 'پیام در واتساپ', 'https://wa.me/989121234567'])
+  assert.equal(rows[1].kind, 'button')
+  assert.equal(rows[2].kind, 'contact')
+  assert.deepEqual([rows[3].durationSec, rows[3].scrollPct], [7200, 100])
+  assert.deepEqual([rows[4].durationSec, rows[4].scrollPct], [0, 0])
+  assert.equal(rows[5].durationSec, 0, 'only page_leave carries a duration')
+})
+
+test('paid orders are summed per campaign and date, and a campaign with sales but no views is still listed', () => {
+  const sums = a.orderSums([
+    { source: 'instagram', medium: 'story', campaign: 'yalda', utmDate: '1405_09_10', paid: 2, revenue: 4000000n },
+    { source: 'instagram', medium: 'post', campaign: 'yalda', utmDate: '1405_09_12', paid: 1, revenue: 1000000n },
+    { source: 'telegram', medium: '', campaign: 'nowruz', utmDate: '', paid: 1, revenue: 500000n },
+  ])
+  assert.deepEqual(sums.byCampaign.get('yalda'), { paidOrders: 3, revenue: 5000000 })
+  assert.deepEqual(sums.byUtmDate.get('1405_09_10'), { paidOrders: 2, revenue: 4000000 })
+  const rows = a.withSales([{ campaign: 'yalda', views: 10, visitors: 4 }], sums.byCampaign, (r) => r.campaign, (key) => ({ campaign: key, views: 0, visitors: 0 }))
+  assert.deepEqual(rows, [
+    { campaign: 'yalda', views: 10, visitors: 4, paidOrders: 3, revenue: 5000000 },
+    { campaign: 'nowruz', views: 0, visitors: 0, paidOrders: 1, revenue: 500000 },
+  ])
+})
+
+test('form events become started / sent / abandoned per form', () => {
+  const rows = a.formRows([
+    { form: 'contact', path: '/contact', name: 'form_start', visitors: 10 },
+    { form: 'contact', path: '/contact', name: 'form_submit', visitors: 6 },
+    { form: 'contact', path: '/contact', name: 'form_abandon', visitors: 3 },
+    { form: 'newsletter', path: '/', name: 'form_start', visitors: 2 },
+  ])
+  assert.deepEqual(rows[0], { form: 'contact', path: '/contact', started: 10, submitted: 6, abandoned: 3 })
+  assert.equal(rows[1].form, 'newsletter')
+})
