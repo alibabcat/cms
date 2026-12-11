@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api.js'
 import { Input } from '@/components/ui/input'
+import QuestionnaireCharts from './QuestionnaireCharts.jsx'
 import {
   FiClipboard,
   FiCheckCircle,
@@ -86,6 +87,23 @@ function Row({ label, value, ltr = false }) {
   )
 }
 
+/** The campaign a row's visitor arrived with: `{ utm, landingPage, referrer }`, or {}. */
+function attributionOf(row) {
+  const a = row?.attribution
+  return a && typeof a === 'object' && !Array.isArray(a) ? a : {}
+}
+
+/** utm_source / utm_medium for the table, or a dash when the visitor had no UTM. */
+function SourceCell({ row }) {
+  const utm = attributionOf(row).utm
+  if (!utm?.utm_source && !utm?.utm_campaign) return <span className="muted">—</span>
+  return (
+    <span dir="ltr" style={{ fontSize: 12, whiteSpace: 'nowrap' }} title={utm.utm_campaign ? `campaign: ${utm.utm_campaign}` : undefined}>
+      {utm.utm_source || '?'}{utm.utm_medium ? ` / ${utm.utm_medium}` : ''}
+    </span>
+  )
+}
+
 export default function AdminQuestionnaires() {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
@@ -97,6 +115,7 @@ export default function AdminQuestionnaires() {
   const [detail, setDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [resending, setResending] = useState(null) // a row id, or 'all'
+  const [chartsKey, setChartsKey] = useState(0)
 
   function load() {
     return api.get('/questionnaire/admin/all').then(setRows).catch((e) => setError(e.message))
@@ -133,6 +152,7 @@ export default function AdminQuestionnaires() {
     try {
       const res = await api.post(`/questionnaire/admin/${id}/resend`, {})
       if (res.submission) replaceRow(res.submission)
+      setChartsKey((k) => k + 1)
       setNotice(res.ok ? `پرسشنامه #${fa(id)} به CRM ارسال شد.` : `ارسال پرسشنامه #${fa(id)} ناموفق بود.`)
     } catch (e) {
       setError(e.message)
@@ -149,6 +169,7 @@ export default function AdminQuestionnaires() {
       const res = await api.post('/questionnaire/admin/resend-failed', {})
       setNotice(`ارسال مجدد: ${fa(res.sent)} موفق، ${fa(res.failed)} ناموفق.`)
       await load()
+      setChartsKey((k) => k + 1)
     } catch (e) {
       setError(e.message)
     }
@@ -173,7 +194,7 @@ export default function AdminQuestionnaires() {
       if (account === 'guest' && r.userId) return false
       if (temperature !== 'all' && (r.status !== 'COMPLETED' || r.temperature !== temperature)) return false
       if (!needle) return true
-      return [r.name, r.phone, r.email, String(r.id)].some((v) => (v || '').toLowerCase().includes(needle))
+      return [r.name, r.phone, r.email, String(r.id), ...Object.values(attributionOf(r).utm || {})].some((v) => (v || '').toLowerCase().includes(needle))
     })
   }, [all, status, account, temperature, q])
 
@@ -194,6 +215,8 @@ export default function AdminQuestionnaires() {
           </div>
         ))}
       </div>
+
+      <QuestionnaireCharts refreshKey={chartsKey} />
 
       <div className="row-between mb-2" style={{ flexWrap: 'wrap', gap: 12 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -234,7 +257,7 @@ export default function AdminQuestionnaires() {
           <div className="row" style={{ gap: 6, alignItems: 'center' }}>
             <FiSearch className="muted" />
             <Input
-              placeholder="جستجوی نام، موبایل، ایمیل یا شماره"
+              placeholder="جستجوی نام، موبایل، ایمیل، شماره یا UTM"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               className="min-w-[240px]"
@@ -265,6 +288,7 @@ export default function AdminQuestionnaires() {
               <th>امتیاز کل</th>
               <th>دمای سرنخ</th>
               <th>CRM</th>
+              <th>منبع (UTM)</th>
               <th>تاریخ</th>
               <th>جزئیات</th>
             </tr>
@@ -313,6 +337,7 @@ export default function AdminQuestionnaires() {
                       </button>
                     )}
                   </td>
+                  <td><SourceCell row={r} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{faDateTime(r.completedAt || r.updatedAt)}</td>
                   <td>
                     <button
@@ -400,6 +425,20 @@ export default function AdminQuestionnaires() {
                 <Row label="شروع" value={faDateTime(detail.createdAt)} />
                 <Row label="تکمیل" value={detail.completedAt ? faDateTime(detail.completedAt) : ''} />
                 <Row label="رهاشده" value={detail.abandonedAt ? faDateTime(detail.abandonedAt) : ''} />
+                {attributionOf(detail).utm ? (
+                  <div className="row-between" style={{ gap: 12, alignItems: 'flex-start' }}>
+                    <span className="muted">UTM:</span>
+                    <span className="row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {Object.entries(attributionOf(detail).utm).map(([key, value]) => (
+                        <span key={key} className="badge" dir="ltr">{key}: {value}</span>
+                      ))}
+                    </span>
+                  </div>
+                ) : (
+                  <Row label="UTM" value="بدون UTM" />
+                )}
+                <Row label="صفحه ورود" value={attributionOf(detail).landingPage} ltr />
+                <Row label="ارجاع‌دهنده" value={attributionOf(detail).referrer} ltr />
                 <div className="row-between" style={{ gap: 12 }}>
                   <span className="muted">CRM:</span>
                   <span className="row" style={{ gap: 8, alignItems: 'center' }}>

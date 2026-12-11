@@ -82,7 +82,13 @@ export async function sendQuestionnaireLeadToCrm(submission) {
     Object.entries(rawCustomValues).filter(([, value]) => value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && value.length === 0)),
   )
 
+  // The campaign that brought the visitor, sent the way contact-form leads send it.
+  const attribution = submission.attribution && typeof submission.attribution === 'object' && !Array.isArray(submission.attribution) ? submission.attribution : {}
+
   return sendLeadToCrm({
+    utm: attribution.utm,
+    landingPage: attribution.landingPage,
+    referrer: attribution.referrer,
     name: submission.name,
     phone: submission.phone,
     email: submission.email,

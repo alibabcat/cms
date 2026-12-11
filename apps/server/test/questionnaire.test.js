@@ -194,3 +194,27 @@ test('visitor report: weak risk answers conclude money management is needed', as
   assert.ok(report.topics.find((t) => t.id === 11).lesson)
   assert.ok(report.needs.includes('مدیریت ریسک و سرمایه'))
 })
+
+test('questionnaire CRM lead carries the campaign the visitor came from', async () => {
+  let sent = null
+  globalThis.fetch = async (url, init) => {
+    sent = JSON.parse(init.body)
+    return { ok: true, status: 201, json: async () => ({}) }
+  }
+  await sendQuestionnaireLeadToCrm({
+    id: 7,
+    name: 'رضا احمدی',
+    phone: '09123456789',
+    status: 'COMPLETED',
+    answers: answersByIndex({ 5: 0 }),
+    answeredCount: 20,
+    attribution: { utm: { utm_source: 'instagram', utm_campaign: 'yalda' }, landingPage: '/questionnaire?utm_source=instagram', referrer: 'https://instagram.com/' },
+  })
+  assert.deepEqual(sent.customValues.utm, { utm_source: 'instagram', utm_campaign: 'yalda' })
+  assert.equal(sent.customValues.landingPage, '/questionnaire?utm_source=instagram')
+  assert.equal(sent.customValues.referrer, 'https://instagram.com/')
+  assert.equal(sent.customValues.form, 'questionnaire')
+
+  await sendQuestionnaireLeadToCrm({ id: 8, name: 'رضا احمدی', phone: '09123456789', status: 'COMPLETED', answers: {}, attribution: null })
+  assert.equal('utm' in sent.customValues, false)
+})

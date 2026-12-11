@@ -237,6 +237,9 @@ model QuestionnaireSubmission {
   crmError       String?
   ip             String    @default("")
   userAgent      String    @default("")
+  // { utm, landingPage, referrer } from the visitor's browser (lib/attribution.js),
+  // the campaign that brought them; null when the browser had none.
+  attribution    Json?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   completedAt    DateTime?

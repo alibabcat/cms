@@ -3,8 +3,9 @@ import { randomBytes } from 'node:crypto'
 import { prisma } from '../config.js'
 import { authRequired, adminOnly, getClientIp, sessionUser } from '../middleware/auth.js'
 import { withIdentity } from '../lib/sso-account.js'
-import { normalizeMobile } from '../services/crm.js'
+import { cleanAttribution, normalizeMobile } from '../services/crm.js'
 import { syncQuestionnaireLead } from '../services/questionnaire-sync.js'
+import { questionnaireStats } from '../lib/questionnaire-stats.js'
 import { QUESTION_COUNT, answerCounts, assessmentReport, questionnaireSnapshot, scoreAnswers, validateAnswers } from '../lib/questionnaire.js'
 
 const router = Router()
@@ -105,6 +106,10 @@ router.post('/start', async (req, res) => {
   const me = await sessionUser(req).catch(() => null)
   const userId = me?.id || null
 
+  // The campaign (UTM), landing page and referrer the browser remembered from the
+  // visitor's arrival, so sales can see which campaign brought each assessment.
+  const attribution = cleanAttribution(req.body)
+
   // Going back from question one fixes a typo in the contact details without
   // orphaning the draft: the browser proves ownership with its token and the
   // same row is updated instead of creating a second incomplete lead.
@@ -121,6 +126,7 @@ router.post('/start', async (req, res) => {
           ip,
           userAgent: String(req.headers['user-agent'] || '').slice(0, 500),
           ...(userId ? { userId } : {}),
+          ...(attribution && !previous.attribution ? { attribution } : {}),
           ...(contactChanged && previous.crmStatus === 'SYNCED' ? { crmStatus: 'PENDING', crmAttempts: 0, crmError: null } : {}),
         },
       })
@@ -136,6 +142,7 @@ router.post('/start', async (req, res) => {
       email,
       userId,
       answers: {},
+      ...(attribution ? { attribution } : {}),
       ip,
       userAgent: String(req.headers['user-agent'] || '').slice(0, 500),
     },
@@ -217,6 +224,8 @@ router.post('/:id/complete', async (req, res) => {
   const { contact, error: contactError } = readContact(req.body, submission)
   if (contactError && submission.status !== 'COMPLETED') return res.status(400).json({ message: contactError, field: 'contact' })
   const me = submission.userId ? null : await sessionUser(req).catch(() => null)
+  // A draft started before attribution was recorded picks it up here.
+  const attribution = submission.attribution ? null : cleanAttribution(req.body)
 
   const score = scoreAnswers(validation.answers)
   // Completion is idempotent: a retried or double-clicked final submit must not
@@ -228,6 +237,7 @@ router.post('/:id/complete', async (req, res) => {
       ...scoreFields(score),
       ...contact,
       ...(me?.id ? { userId: me.id } : {}),
+      ...(attribution ? { attribution } : {}),
       progress: 100,
       status: 'COMPLETED',
       completedAt: submission.completedAt || new Date(),
@@ -272,6 +282,7 @@ const ADMIN_LIST_FIELDS = {
   salesScore: true,
   combinedScore: true,
   temperature: true,
+  attribution: true,
   crmStatus: true,
   crmAttempts: true,
   crmSyncedAt: true,
@@ -294,6 +305,28 @@ router.get('/admin/all', authRequired, adminOnly, async (req, res) => {
     select: ADMIN_LIST_FIELDS,
   })
   res.json(rows)
+})
+
+// The charts above the admin table, over every submission (the table loads
+// only the latest 500). `days` is the length of the daily trend.
+router.get('/admin/stats', authRequired, adminOnly, async (req, res) => {
+  const days = Math.min(365, Math.max(7, Number(req.query.days) || 30))
+  const rows = await prisma.questionnaireSubmission.findMany({
+    select: {
+      status: true,
+      answeredCount: true,
+      educationScore: true,
+      salesScore: true,
+      combinedScore: true,
+      temperature: true,
+      crmStatus: true,
+      attribution: true,
+      createdAt: true,
+      completedAt: true,
+      answers: true,
+    },
+  })
+  res.json(questionnaireStats(rows, { days }))
 })
 
 // One submission with every question, the chosen answer and, for the test

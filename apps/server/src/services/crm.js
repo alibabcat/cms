@@ -36,6 +36,19 @@ export function cleanUtm(utm) {
   return Object.keys(clean).length ? clean : null
 }
 
+/**
+ * `{ utm?, landingPage?, referrer? }` from a form body (as lib/attribution.js on the
+ * site sends it), cleaned for storage, or null when there is nothing to keep.
+ */
+export function cleanAttribution(body) {
+  if (!body || typeof body !== 'object') return null
+  const utm = cleanUtm(body.utm)
+  const landingPage = cleanText(body.landingPage, 500)
+  const referrer = cleanText(body.referrer, 500)
+  const attribution = { ...(utm ? { utm } : {}), ...(landingPage ? { landingPage } : {}), ...(referrer ? { referrer } : {}) }
+  return Object.keys(attribution).length ? attribution : null
+}
+
 // `form`, `utm`, `landingPage` and `referrer` describe this one submission; the CRM lists
 // each submission on the lead (customValues.formSubmissions) with its message and campaign.
 export async function sendLeadToCrm({ name, phone, email, subject, message, source = 'website', form, utm, landingPage, referrer, submittedAt, customValues = {} }) {

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from '@/components/HoverPrefetchLink.jsx'
 import { api, AUTH_EVENT } from '@/lib/api.js'
+import { getAttribution } from '@/lib/attribution.js'
 import questions from '@/data/questionnaire.json'
 import { Input } from '@/components/ui/input'
 import {
@@ -356,7 +357,7 @@ export default function QuestionnaireView() {
     }
     setLoading(true)
     try {
-      const res = await api.post('/questionnaire/start', {})
+      const res = await api.post('/questionnaire/start', getAttribution())
       const nextSubmission = { id: res.id, token: res.token }
       setSubmission(nextSubmission)
       setAnswers({})
@@ -448,6 +449,7 @@ export default function QuestionnaireView() {
         name: contact.name.trim(),
         phone: normalizePhone(contact.phone),
         email: contact.email.trim(),
+        ...getAttribution(),
       })
       setResult(res.result)
       setStage('result')

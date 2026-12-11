@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { prisma } from '../config.js'
 import { authRequired, adminOnly } from '../middleware/auth.js'
-import { cleanUtm } from '../services/crm.js'
+import { cleanAttribution } from '../services/crm.js'
 import { syncContactMessage } from '../services/contact-sync.js'
 
 const router = Router()
@@ -21,11 +21,7 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ message: 'نام، شماره تماس و پیام الزامی هستند' })
   }
 
-  const attribution = {
-    ...(cleanUtm(utm) ? { utm: cleanUtm(utm) } : {}),
-    ...(text(landingPage, 500) ? { landingPage: text(landingPage, 500) } : {}),
-    ...(text(referrer, 500) ? { referrer: text(referrer, 500) } : {}),
-  }
+  const attribution = cleanAttribution({ utm, landingPage, referrer })
 
   // 1. Save locally first, with everything the CRM needs, so a failed send can be retried.
   let msg
@@ -38,7 +34,7 @@ router.post('/', async (req, res) => {
         email: text(email, 200),
         subject: text(cleanSubject, 200),
         form: text(source, 200),
-        attribution: Object.keys(attribution).length ? attribution : undefined,
+        attribution: attribution || undefined,
         crmStatus: 'PENDING',
       },
     })

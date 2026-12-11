@@ -4,7 +4,7 @@ process.env.CRM_API_KEY = 'crm-key'
 
 const { test } = await import('node:test')
 const assert = (await import('node:assert/strict')).default
-const { normalizeMobile, sendLeadToCrm } = await import('../src/services/crm.js')
+const { cleanAttribution, normalizeMobile, sendLeadToCrm } = await import('../src/services/crm.js')
 
 test('normalizeMobile converts Persian and Arabic numerals and country codes', () => {
   assert.equal(normalizeMobile('۰۹۱۲۳۴۵۶۷۸۹'), '09123456789')
@@ -69,4 +69,14 @@ test('sendLeadToCrm leaves attribution out when the browser had none', async () 
   await sendLeadToCrm({ name: 'رضا احمدی', phone: '09123456789', message: 'سلام', utm: 'nope' })
   assert.equal('utm' in sent.customValues, false)
   assert.equal('form' in sent.customValues, false)
+})
+
+test('cleanAttribution keeps utm_* keys, the landing page and the referrer, or returns null', () => {
+  assert.deepEqual(
+    cleanAttribution({ utm: { utm_source: ' instagram ', evil: 'x', utm_term: '' }, landingPage: '/questionnaire?utm_source=instagram', referrer: 'https://instagram.com/', name: 'x' }),
+    { utm: { utm_source: 'instagram' }, landingPage: '/questionnaire?utm_source=instagram', referrer: 'https://instagram.com/' },
+  )
+  assert.equal(cleanAttribution({}), null)
+  assert.equal(cleanAttribution({ utm: 'nope', landingPage: 5 }), null)
+  assert.equal(cleanAttribution(null), null)
 })
