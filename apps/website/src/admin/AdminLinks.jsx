@@ -6,6 +6,7 @@ import { DateObject } from 'react-multi-date-picker'
 import persian from 'react-date-object/calendars/persian'
 import persian_fa from 'react-date-object/locales/persian_fa'
 import { api } from '@/lib/api.js'
+import { USER_PANEL_URL } from '@/lib/userPanel.js'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -35,15 +36,27 @@ const todayUtmDate = () => fieldToUtmDate(new DateObject({ calendar: persian, lo
 const SOURCES = ['instagram', 'telegram', 'whatsapp', 'eitaa', 'bale', 'rubika', 'youtube', 'aparat', 'sms', 'email', 'google', 'print']
 const MEDIUMS = ['story', 'post', 'reel', 'bio', 'direct', 'channel', 'group', 'ad', 'sms', 'banner', 'qr']
 const TARGETS = [['/questionnaire', 'پرسشنامه'], ['/', 'صفحه اصلی'], ['/courses', 'دوره‌ها'], ['/events', 'رویدادها'], ['/contact', 'تماس']]
+// Starting points for another website; the rest of the address is typed after them.
+const OTHER_SITES = [['https://t.me/', 'تلگرام'], ['https://instagram.com/', 'اینستاگرام'], ['https://wa.me/98', 'واتساپ'], ['https://youtube.com/', 'یوتیوب'], ['https://aparat.com/', 'آپارات'], [`${USER_PANEL_URL}/`, 'پنل کاربری']]
+const isExternal = (target) => Boolean(target) && !target.startsWith('/')
+/** What the server will store for a typed address: t.me/x becomes https://t.me/x. */
+const withScheme = (target) => (isExternal(target) && !/^[a-z][a-z0-9+.-]*:/i.test(target) && /^[^\s/]+\.[^\s/]+/.test(target) ? `https://${target}` : target)
+function hostOf(target) {
+  try {
+    return new URL(withScheme(target)).hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
 
-const empty = { id: null, title: '', targetUrl: '/questionnaire', slug: '', utmSource: '', utmMedium: '', utmCampaign: '', utmContent: '', utmTerm: '', utmDate: '', active: true }
+const empty = { id: null, title: '', targetUrl: '/questionnaire', slug: '', utmSource: '', utmMedium: '', utmCampaign: '', utmContent: '', utmTerm: '', utmDate: '', addUtm: true, active: true, mode: 'site' }
 
 /** The address a link will send to, as the server builds it (lib/short-links.js destination). */
 function preview(form) {
   try {
-    const local = form.targetUrl.startsWith('/')
-    const url = new URL(form.targetUrl || '/', local ? window.location.origin : undefined)
-    for (const [key, param] of [['utmSource', 'utm_source'], ['utmMedium', 'utm_medium'], ['utmCampaign', 'utm_campaign'], ['utmTerm', 'utm_term'], ['utmContent', 'utm_content'], ['utmDate', 'utm_date']]) {
+    const local = !isExternal(form.targetUrl)
+    const url = new URL(local ? form.targetUrl || '/' : withScheme(form.targetUrl), local ? window.location.origin : undefined)
+    if (form.addUtm !== false) for (const [key, param] of [['utmSource', 'utm_source'], ['utmMedium', 'utm_medium'], ['utmCampaign', 'utm_campaign'], ['utmTerm', 'utm_term'], ['utmContent', 'utm_content'], ['utmDate', 'utm_date']]) {
       if (form[key]) url.searchParams.set(param, key === 'utmSource' || key === 'utmMedium' ? form[key].toLowerCase() : form[key])
     }
     return url.toString()
@@ -84,6 +97,7 @@ function Field({ label, children, hint }) {
 
 function LinkForm({ form, setForm, onSave, onCancel, saving, origin }) {
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+  const external = form.mode === 'other'
   const finalUrl = preview(form)
   return (
     <form onSubmit={onSave} className="card mb-2" style={{ textAlign: 'start', display: 'grid', gap: 14 }}>
@@ -101,13 +115,29 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin }) {
         </Field>
       </div>
 
-      <Field label="مقصد" hint="آدرسی از سایت (مثل /questionnaire) یا یک لینک کامل (مثل https://t.me/...).">
-        <Input value={form.targetUrl} onChange={set('targetUrl')} dir="ltr" required />
+      <Field
+        label="مقصد"
+        hint={external
+          ? 'آدرس سایت دیگر؛ بدون https:// هم قبول است (مثل t.me/kiawosch). کلیک همین‌جا شمرده می‌شود، اما بازدید از آن سایت در گزارش صفحات این سایت نمی‌آید.'
+          : 'آدرسی از همین سایت، با / شروع می‌شود (مثل /questionnaire).'}
+      >
+        <div className="row" style={{ gap: 6 }} role="tablist">
+          <button type="button" role="tab" aria-selected={!external} className={`btn btn-sm ${!external ? 'btn-gold' : 'btn-outline'}`} onClick={() => external && setForm({ ...form, mode: 'site', targetUrl: '/questionnaire', addUtm: true })}>صفحه‌ای از سایت</button>
+          <button type="button" role="tab" aria-selected={external} className={`btn btn-sm ${external ? 'btn-gold' : 'btn-outline'}`} onClick={() => !external && setForm({ ...form, mode: 'other', targetUrl: '' })}><FiExternalLink /> سایت دیگر</button>
+        </div>
+        <Input value={form.targetUrl} onChange={set('targetUrl')} dir="ltr" required placeholder={external ? 'https://t.me/kiawosch' : '/questionnaire'} />
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          {TARGETS.map(([path, label]) => (
+          {(external ? OTHER_SITES : TARGETS).map(([path, label]) => (
             <button key={path} type="button" className={`btn btn-sm ${form.targetUrl === path ? 'btn-gold' : 'btn-outline'}`} onClick={() => setForm({ ...form, targetUrl: path })}>{label}</button>
           ))}
         </div>
+        {external && (
+          <Label className="row" style={{ gap: 8, fontSize: 13, cursor: 'pointer', marginTop: 4 }}>
+            <Checkbox checked={form.addUtm !== false} onCheckedChange={(v) => setForm({ ...form, addUtm: v === true })} />
+            برچسب‌های UTM به آدرس مقصد هم اضافه شود
+            <span className="muted" style={{ fontSize: 11.5 }}>(اگر آن سایت با پارامتر اضافه خطا می‌دهد، خاموشش کنید؛ UTM همچنان روی همین لینک ثبت می‌ماند)</span>
+          </Label>
+        )}
       </Field>
 
       <div className="field-row">
@@ -244,7 +274,9 @@ export default function AdminLinks() {
     setSaving(true)
     setError('')
     try {
-      const { id, slug, ...fields } = form
+      const { id, slug, mode, ...fields } = form
+      if (mode === 'site' && !fields.targetUrl.startsWith('/')) throw new Error('آدرس صفحه سایت باید با / شروع شود؛ برای سایت دیگر، «سایت دیگر» را انتخاب کنید.')
+      if (mode === 'other' && (!fields.targetUrl || fields.targetUrl.startsWith('/'))) throw new Error('آدرس سایت دیگر را وارد کنید، مثل t.me/kiawosch؛ برای صفحه‌ای از همین سایت، «صفحه‌ای از سایت» را انتخاب کنید.')
       const link = id ? await api.put(`/links/admin/${id}`, fields) : await api.post('/links/admin', { ...fields, slug })
       setLinks((all) => (id ? all.map((l) => (l.id === id ? { ...l, ...link } : l)) : [link, ...(all || [])]))
       if (!id) setCreated(link)
@@ -268,7 +300,7 @@ export default function AdminLinks() {
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()
     if (!needle) return links || []
-    return (links || []).filter((l) => [l.slug, l.title, l.targetUrl, l.utmSource, l.utmMedium, l.utmCampaign, l.utmContent, l.utmDate].some((v) => (v || '').toLowerCase().includes(needle)))
+    return (links || []).filter((l) => [l.slug, l.title, l.targetUrl, l.external, l.utmSource, l.utmMedium, l.utmCampaign, l.utmContent, l.utmDate].some((v) => (v || '').toLowerCase().includes(needle)))
   }, [links, q])
 
   return (
@@ -331,6 +363,8 @@ export default function AdminLinks() {
                   {l.title && <div className="muted" style={{ fontSize: 12 }}>{l.title}</div>}
                 </td>
                 <td dir="ltr" style={{ textAlign: 'left', maxWidth: 260, wordBreak: 'break-all', fontSize: 12 }}>
+                  {l.external && <span className="badge" dir="rtl" style={{ fontSize: 10.5, marginInlineEnd: 4 }} title="سایت دیگر">{hostOf(l.targetUrl)}</span>}
+                  {l.external && l.addUtm === false && <span className="badge badge-fail" dir="rtl" style={{ fontSize: 10.5, marginInlineEnd: 4 }}>بدون UTM</span>}
                   {l.targetUrl} <a href={l.destination} target="_blank" rel="noreferrer" className="muted" title={l.destination}><FiExternalLink style={{ verticalAlign: -2 }} /></a>
                 </td>
                 <td style={{ fontSize: 12 }}>
@@ -350,7 +384,7 @@ export default function AdminLinks() {
                   <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                     <CopyButton text={shortUrl(l.slug)} />
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => setStatsFor(l)} title="آمار کلیک‌ها"><FiBarChart2 /></button>
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => { setCreated(null); setForm({ ...empty, ...l }) }} title="ویرایش"><FiEdit2 /></button>
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => { setCreated(null); setForm({ ...empty, ...l, mode: l.external ? 'other' : 'site' }) }} title="ویرایش"><FiEdit2 /></button>
                   </div>
                 </td>
               </tr>

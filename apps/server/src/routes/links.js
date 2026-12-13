@@ -3,9 +3,10 @@ import { Prisma } from '@prisma/client'
 import { prisma, CLIENT_URL } from '../config.js'
 import { authRequired, allowRoles } from '../middleware/auth.js'
 import { audit, changedFields } from '../lib/audit.js'
-import { cleanLinkInput, cleanSlug, destination, isBot, deviceOf, referrerHost, randomSlug, fillDays } from '../lib/short-links.js'
+import { cleanLinkInput, cleanSlug, destination, isBot, deviceOf, referrerHost, randomSlug, fillDays, externalHost } from '../lib/short-links.js'
 
-// Short links, kiawosch.co/l/<slug> (apps/website/src/app/l/[slug]/route.js): made and
+// Short links, kiawosch.co/l/<slug> (apps/website/src/app/l/[slug]/route.js), to a page of
+// this site or another website: made and
 // read in /admin/links by an admin or an analyst. A link is switched off, never deleted:
 // its clicks are kept (no analytics data is deleted).
 
@@ -34,7 +35,7 @@ router.get('/go/:slug', async (req, res) => {
 })
 
 // ---------- Admin ----------
-const withUrl = (link, recent = 0) => ({ ...link, destination: destination(link), recentClicks: recent })
+const withUrl = (link, recent = 0) => ({ ...link, destination: destination(link), external: externalHost(link.targetUrl), recentClicks: recent })
 
 router.get('/admin', ...staff, async (req, res) => {
   const since = new Date(Date.now() - 7 * 86400000)

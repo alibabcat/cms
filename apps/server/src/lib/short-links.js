@@ -22,18 +22,28 @@ export function cleanSlug(value) {
   return SLUG_RE.test(slug) && !RESERVED.has(slug) ? slug : ''
 }
 
-/** A site path (/questionnaire?x=1) or an http(s) address, or '' when it is neither. */
+// A bare address someone typed for another website: t.me/kiawosch, www.example.com/x.
+const BARE_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i
+
+/**
+ * A site path (/questionnaire?x=1) or another website's http(s) address, or '' when it is
+ * neither. An address typed without its scheme (t.me/kiawosch) is taken as https.
+ */
 export function cleanTarget(value) {
-  const raw = String(value ?? '').trim()
+  let raw = String(value ?? '').trim()
   if (!raw || raw.length > 2000) return ''
   if (raw.startsWith('/') && !raw.startsWith('//')) return raw
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(raw) && BARE_HOST_RE.test(raw)) raw = `https://${raw}`
   try {
     const url = new URL(raw)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : ''
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname.includes('.') ? url.toString() : ''
   } catch {
     return ''
   }
 }
+
+/** Whether the link leaves this site, and for where: '' for a page of the site. */
+export const externalHost = (targetUrl) => (targetUrl.startsWith('/') ? '' : new URL(targetUrl).hostname.replace(/^www\./, ''))
 
 const UTM_FIELDS = [
   ['utmSource', 'utm_source', 100],
@@ -67,18 +77,19 @@ export function cleanLinkInput(body = {}, { creating = false } = {}) {
     data[key] = key === 'utmDate' ? normalizeUtmDate(value) : key === 'utmSource' || key === 'utmMedium' ? value.toLowerCase().slice(0, max) : value.slice(0, max)
   }
   if (body.active !== undefined) data.active = Boolean(body.active)
+  if (body.addUtm !== undefined) data.addUtm = Boolean(body.addUtm)
   return { data }
 }
 
 /**
  * Where the link sends a visitor: its target with the link's UTM tags, replacing any the
- * target already had. A site path stays a path (/questionnaire?utm_source=…), so it
+ * target already had (none when `addUtm` is off). A site path stays a path (/questionnaire?utm_source=…), so it
  * resolves on whichever domain the short link was opened.
  */
 export function destination(link) {
   const local = link.targetUrl.startsWith('/')
   const url = new URL(link.targetUrl, 'http://site.invalid')
-  for (const [key, param] of UTM_FIELDS) if (link[key]) url.searchParams.set(param, link[key])
+  if (link.addUtm !== false) for (const [key, param] of UTM_FIELDS) if (link[key]) url.searchParams.set(param, link[key])
   return local ? `${url.pathname}${url.search}${url.hash}` : url.toString()
 }
 

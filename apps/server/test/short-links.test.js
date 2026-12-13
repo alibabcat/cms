@@ -58,3 +58,18 @@ test('every day of the range is listed, a quiet day as 0', () => {
   const rows = s.fillDays([{ day: '2026-12-12', clicks: 4 }], 3, new Date('2026-12-13T08:00:00Z'))
   assert.deepEqual(rows, [{ day: '2026-12-11', clicks: 0 }, { day: '2026-12-12', clicks: 4 }, { day: '2026-12-13', clicks: 0 }])
 })
+
+test('another website: typed without https, kept as is when UTM is off, its host named', () => {
+  assert.equal(s.cleanTarget('t.me/kiawosch'), 'https://t.me/kiawosch')
+  assert.equal(s.cleanTarget('www.instagram.com/kiawosch?igsh=1'), 'https://www.instagram.com/kiawosch?igsh=1')
+  assert.equal(s.cleanTarget('wa.me/989121234567'), 'https://wa.me/989121234567')
+  assert.equal(s.cleanTarget('localhost'), '')
+  assert.equal(s.cleanTarget('http://intranet'), '', 'a host without a dot is not another website')
+  assert.equal(s.cleanTarget('not a url'), '')
+  const link = { targetUrl: 'https://panel.kiawosch.com/signup?ref=1', utmSource: 'sms', utmMedium: 'sms', addUtm: false }
+  assert.equal(s.destination(link), 'https://panel.kiawosch.com/signup?ref=1')
+  assert.equal(s.destination({ ...link, addUtm: true }), 'https://panel.kiawosch.com/signup?ref=1&utm_source=sms&utm_medium=sms')
+  assert.equal(s.externalHost('https://www.instagram.com/x'), 'instagram.com')
+  assert.equal(s.externalHost('/questionnaire'), '')
+  assert.deepEqual(s.cleanLinkInput({ addUtm: false }).data, { addUtm: false })
+})
