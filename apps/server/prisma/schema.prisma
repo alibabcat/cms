@@ -456,6 +456,41 @@ model VisitorIdentity {
   @@index([userId])
 }
 
+// A short link, kiawosch.co/l/<slug> (/admin/links): a page of this site or any address,
+// with the UTM tags (and utm_date) added when it redirects. Switched off rather than
+// deleted, so a printed or posted link never starts pointing elsewhere and its clicks stay.
+model ShortLink {
+  id          Int       @id @default(autoincrement())
+  slug        String    @unique // a-z, 0-9 and dashes; never changed once made
+  title       String    @default("")
+  targetUrl   String    // a site path (/questionnaire) or an http(s) address
+  utmSource   String    @default("")
+  utmMedium   String    @default("")
+  utmCampaign String    @default("")
+  utmTerm     String    @default("")
+  utmContent  String    @default("")
+  utmDate     String    @default("") // 1405_09_10 (lib/utm.js)
+  active      Boolean   @default(true)
+  clicks      Int       @default(0) // people, not link-preview bots
+  lastClickAt DateTime?
+  createdById Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  clickRows   ShortLinkClick[]
+}
+
+// One click on a short link: when, the device class and the site it came from.
+model ShortLinkClick {
+  id        Int       @id @default(autoincrement())
+  linkId    Int
+  link      ShortLink @relation(fields: [linkId], references: [id])
+  device    String    @default("") // mobile, tablet, desktop
+  referrer  String    @default("") // host only, e.g. instagram.com
+  createdAt DateTime  @default(now())
+
+  @@index([linkId, createdAt])
+}
+
 model Student {
   id          Int      @id @default(autoincrement())
   name        String

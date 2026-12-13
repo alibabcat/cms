@@ -25,6 +25,7 @@ import {
   FiClipboard,
   FiBarChart2,
   FiUserCheck,
+  FiLink,
 } from 'react-icons/fi'
 
 // Each page and who may open it (server lib/roles.js): an editor works on content, an
@@ -40,6 +41,7 @@ const NAV = [
   { href: '/admin/students', Icon: FiVideo, label: 'دانشجویان', roles: ['ADMIN', 'EDITOR'] },
   { href: '/admin/instructor-report', Icon: FiBarChart2, label: 'گزارش الان وقتشه', roles: ['ADMIN', 'ANALYST'] },
   { href: '/admin/page-report', Icon: FiTrendingUp, label: 'بازدید صفحات و کمپین‌ها', roles: ['ADMIN', 'ANALYST'] },
+  { href: '/admin/links', Icon: FiLink, label: 'لینک‌های کوتاه', roles: ['ADMIN', 'ANALYST'] },
   { href: '/admin/questionnaires', Icon: FiClipboard, label: 'پرسشنامه‌ها', roles: ['ADMIN'] },
   { href: '/admin/users', Icon: FiUsers, label: 'کاربران', roles: ['ADMIN'] },
   { href: '/admin/staff', Icon: FiUserCheck, label: 'همکاران و تاریخچه', roles: ['ADMIN'] },
