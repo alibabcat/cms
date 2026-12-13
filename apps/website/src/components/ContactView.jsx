@@ -181,7 +181,7 @@ export default function ContactView() {
                   </div>
                   <div>
                     <strong>ساعات کاری و پاسخگویی</strong>
-                    <p className="muted" style={{ fontSize: 13.5, marginTop: 2 }}>شنبه تا چهارشنبه: ۹ صبح الی ۱۸ عصر</p>
+                    <p className="muted" style={{ fontSize: 13.5, marginTop: 2 }}>یکشنبه تا جمعه: ۱۰ صبح الی ۱۸ عصر</p>
                   </div>
                 </div>
               </div>
