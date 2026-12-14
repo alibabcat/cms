@@ -33,12 +33,21 @@ async function teachersOr503(res) {
 
 // Active teachers: mentors first, then teachers in the ERP's order, or rotated daily when
 // the picker settings say so. `?course=<erpProductId>` keeps one course's, each with that
-// course's class and `seats` ({ capacity, taken, remaining, full }).
+// course's class and `seats` ({ capacity, taken, remaining, full }). With `&videos=1` as
+// well, each teacher carries their published student videos, for the course page's
+// «تجربه دانشجویان».
 router.get('/', async (req, res) => {
   const rows = await teachersOr503(res)
   if (!rows) return
   const rotate = (await readPickerSettings()).order === 'rotate'
   const list = req.query.course ? forCourse(rows, req.query.course, { rotate }) : displayOrder(rows, { rotate })
+  if (req.query.course && req.query.videos === '1') {
+    const ids = list.map((r) => r.id)
+    const videos = ids.length
+      ? await prisma.studentVideo.findMany({ where: { ...VIDEO_WHERE, teacherId: { in: ids } }, include: { student: true } })
+      : []
+    return res.json(list.map((row) => publicInstructor({ ...row, videos: videos.filter((v) => v.teacherId === row.id) })))
+  }
   res.json(list.map((row) => publicInstructor(row)))
 })
 

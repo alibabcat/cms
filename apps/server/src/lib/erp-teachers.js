@@ -40,10 +40,21 @@ export function toInstructorRow(t) {
     courseIds: courses.map((c) => String(c.productId)),
     courses,
     // Without a course in view, the first course's class stands for the teacher's.
-    scheduleText: courses[0]?.scheduleText || '',
+    scheduleText: classSchedule(courses[0]),
     classMode: courses[0]?.classMode || '',
     seats: courses[0]?.seats ?? null,
   }
+}
+
+const faDigits = (text) => String(text).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d])
+
+/**
+ * A class's days and hours as one line: a course with several teachers is several
+ * classes, told apart by their hours (ERP ProductTeacher startTime/endTime).
+ */
+export function classSchedule(course) {
+  const hours = course?.startTime && course?.endTime ? `ساعت ${faDigits(course.startTime)} تا ${faDigits(course.endTime)}` : ''
+  return [course?.scheduleText || '', hours].filter(Boolean).join(' · ')
 }
 
 async function fetchTeachers() {
@@ -87,7 +98,7 @@ export function forCourse(rows, courseId, { rotate = false } = {}) {
   const list = rows
     .map((row) => {
       const course = row.courses.find((c) => String(c.productId) === id)
-      return course ? { ...row, scheduleText: course.scheduleText, classMode: course.classMode, seats: course.seats, sortOrder: course.sortOrder ?? row.sortOrder } : null
+      return course ? { ...row, scheduleText: classSchedule(course), classMode: course.classMode, seats: course.seats, sortOrder: course.sortOrder ?? row.sortOrder } : null
     })
     .filter(Boolean)
   return displayOrder(list, { rotate })

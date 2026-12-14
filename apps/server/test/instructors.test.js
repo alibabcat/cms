@@ -162,3 +162,11 @@ test('the ERP down: the last list stands; with none, it throws', async () => {
     teachers.resetTeacherCache()
   }
 })
+
+test('a class shows its days and its own hours, in Persian digits', async () => {
+  const { classSchedule } = await import('../src/lib/erp-teachers.js')
+  assert.equal(classSchedule({ scheduleText: 'شنبه', startTime: '10:00', endTime: '12:30' }), 'شنبه · ساعت ۱۰:۰۰ تا ۱۲:۳۰')
+  assert.equal(classSchedule({ scheduleText: 'شنبه', startTime: '', endTime: '' }), 'شنبه')
+  assert.equal(classSchedule({ startTime: '18:00', endTime: '20:00' }), 'ساعت ۱۸:۰۰ تا ۲۰:۰۰')
+  assert.equal(classSchedule(undefined), '')
+})

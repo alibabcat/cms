@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { FiUser, FiCheck, FiColumns, FiHeart, FiX, FiCalendar, FiMapPin, FiArrowLeft, FiAward, FiVolume2, FiVolumeX, FiZap, FiZapOff } from 'react-icons/fi'
+import { FiUser, FiCheck, FiColumns, FiHeart, FiX, FiCalendar, FiMapPin, FiArrowLeft, FiAward, FiVolume2, FiVolumeX, FiZap, FiZapOff, FiInfo, FiArrowUp } from 'react-icons/fi'
 import { CLASS_MODE_LABEL, cardImage, saveChoice, COMPARE_MAX, compareKey as compareKeyOf, PICKER_DEFAULTS } from '@/components/instructors/labels.js'
 import InstructorCompare from '@/components/instructors/InstructorCompare.jsx'
 import SeatMeter, { isFull, unavailableLabel } from '@/components/instructors/SeatMeter.jsx'
 import TeacherPhoto, { restingImage } from '@/components/instructors/TeacherPhoto.jsx'
+import GlowImage from '@/components/GlowImage.jsx'
 import { track, trackOnce } from '@/lib/track.js'
 import '@/components/instructors/instructors.css'
 
@@ -79,6 +80,7 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
   const [favorites, setFavorites] = useState([])
   const [notice, setNotice] = useState('')
   const [showCompare, setShowCompare] = useState(false)
+  const [showFavorites, setShowFavorites] = useState(false)
   const [chosen, setChosen] = useState(null)
   const [simpleByUser, setSimpleByUser] = useState(false)
   // Sound starts off on every visit; the visitor turns it on (GM-06, UX-11).
@@ -193,6 +195,7 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
   }
 
   const compared = useMemo(() => compare.map((s) => teachers.find((t) => t.slug === s)).filter(Boolean), [compare, teachers])
+  const favored = useMemo(() => teachers.filter((t) => favorites.includes(t.slug)), [favorites, teachers])
   const registerUrl = (t) => `${course.buyUrl}${course.buyUrl.includes('?') ? '&' : '?'}instructor=${encodeURIComponent(t.slug)}`
 
   if (!teacher) return null
@@ -207,12 +210,6 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
   return (
     <section id="instructors" ref={sectionRef} className="ip-section" aria-labelledby="ip-title">
       <div className="container">
-        <header className="ip-head">
-          {settings.eyebrow && <span className="ip-eyebrow">{settings.eyebrow}</span>}
-          <h2 id="ip-title" className="ip-title">{settings.title || `${fa(teachers.length)} نگاه، یک متد`}</h2>
-          {settings.subtitle && <p className="ip-sub">{settings.subtitle}</p>}
-        </header>
-
         {mentors.length > 0 && (
           <div className="ip-mentors">
             {mentors.map((m) => (
@@ -230,8 +227,16 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
           </div>
         )}
 
+        <header className="ip-head">
+          {settings.eyebrow && <span className="ip-eyebrow">{settings.eyebrow}</span>}
+          <h2 id="ip-title" className="ip-title">{settings.title || `${fa(teachers.length)} نگاه، یک متد`}</h2>
+          {settings.subtitle && <p className="ip-sub">{settings.subtitle}</p>}
+        </header>
+
         <div className="ip-stage">
           <div className="ip-portrait">
+            {/* The «waves» glow behind the teacher; a transparent pose or cutout stands on it. */}
+            <GlowImage variant="waves" frameClassName="ip-glow">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div key={teacher.slug} className="ip-portrait-inner" {...anim}>
                 {restingImage(teacher) ? (
@@ -242,6 +247,7 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
                 )}
               </motion.div>
             </AnimatePresence>
+            </GlowImage>
             {/* The selected teacher's entry clip only (GM-05): silent, once, then the portrait. */}
             {clip && (
               <video
@@ -280,6 +286,9 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
             </AnimatePresence>
 
             <div className="ip-actions">
+              <Link href={`/instructors/${teacher.slug}?course=${encodeURIComponent(course.slug)}`} className="btn btn-outline">
+                مشاهده پروفایل و ویدئو <FiArrowLeft />
+              </Link>
               {course.soldOut ? (
                 <button type="button" className="btn btn-gold btn-matte" disabled>{course.closedLabel}</button>
               ) : isFull(teacher) ? (
@@ -289,9 +298,8 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
                   <FiCheck /> انتخاب این مدرس
                 </button>
               )}
-              <Link href={`/instructors/${teacher.slug}?course=${encodeURIComponent(course.slug)}`} className="btn btn-outline">
-                مشاهده پروفایل و ویدئو <FiArrowLeft />
-              </Link>
+            </div>
+            <div className="ip-actions-sub">
               <button
                 type="button"
                 className={`ip-icon-btn${compare.includes(teacher.slug) ? ' is-on' : ''}`}
@@ -304,10 +312,9 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
                 type="button"
                 className={`ip-icon-btn${favorites.includes(teacher.slug) ? ' is-on' : ''}`}
                 aria-pressed={favorites.includes(teacher.slug)}
-                aria-label="علاقه‌مندی"
                 onClick={() => toggleFavorite(teacher.slug)}
               >
-                <FiHeart />
+                <FiHeart /> {favorites.includes(teacher.slug) ? 'در علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'}
               </button>
             </div>
             {notice && <p className="ip-notice" role="status">{notice}</p>}
@@ -329,7 +336,9 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
             >
               {isFull(t) && <span className="ip-card-full" aria-hidden="true">{t.seats.full ? 'تکمیل' : 'ثبت‌نام بسته'}</span>}
               <span className="ip-card-img">
-                {restingImage(t) ? <TeacherPhoto teacher={t} loading="lazy" /> : <FiUser />}
+                <GlowImage as="span" variant="waves" frameClassName="ip-card-glow">
+                  {restingImage(t) ? <TeacherPhoto teacher={t} loading="lazy" /> : <FiUser />}
+                </GlowImage>
               </span>
               <span className="ip-card-name">{t.name}</span>
               {i === active && <span className="ip-card-state">انتخاب فعلی</span>}
@@ -337,6 +346,44 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
             </button>
           ))}
         </div>
+
+        {/* «علاقه‌مندی‌ها | مقایسه مدرسین» (wireframe 01–02) */}
+        <div className="ip-lists">
+          <button
+            type="button"
+            className={`btn btn-outline${showFavorites ? ' is-on' : ''}`}
+            aria-expanded={showFavorites}
+            aria-controls="ip-favorites"
+            onClick={() => setShowFavorites((v) => !v)}
+          >
+            <FiHeart /> علاقه‌مندی‌ها{favored.length > 0 ? ` (${fa(favored.length)})` : ''}
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline"
+            aria-expanded={showCompare}
+            disabled={compared.length < 2}
+            title={compared.length < 2 ? 'دست‌کم دو مدرس را به مقایسه اضافه کنید' : undefined}
+            onClick={() => setShowCompare((v) => !v)}
+          >
+            <FiColumns /> {showCompare ? 'بستن مقایسه' : 'مقایسه مدرسین'}{compared.length > 0 ? ` (${fa(compared.length)})` : ''}
+          </button>
+        </div>
+
+        {showFavorites && (
+          <div id="ip-favorites" className="ip-favorites">
+            {favored.length === 0 ? (
+              <p className="muted">هنوز مدرسی را به علاقه‌مندی‌ها اضافه نکرده‌اید؛ روی «افزودن به علاقه‌مندی‌ها» بزنید.</p>
+            ) : (
+              favored.map((t) => (
+                <span key={t.slug} className="ip-chip">
+                  <button type="button" className="ip-chip-go" onClick={() => select(teachers.indexOf(t))}>{t.name}</button>
+                  <button type="button" aria-label={`حذف ${t.name} از علاقه‌مندی‌ها`} onClick={() => toggleFavorite(t.slug)}><FiX /></button>
+                </span>
+              ))
+            )}
+          </div>
+        )}
 
         <div className="ip-foot">
           <span className="ip-foot-start">
@@ -360,9 +407,6 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
                   <button type="button" aria-label={`حذف ${t.name} از مقایسه`} onClick={() => toggleCompare(t.slug)}><FiX /></button>
                 </span>
               ))}
-              <button type="button" className="btn btn-outline btn-sm" disabled={compared.length < 2} onClick={() => setShowCompare((v) => !v)}>
-                <FiColumns /> {showCompare ? 'بستن مقایسه' : `مقایسه (${fa(compared.length)})`}
-              </button>
             </div>
           )}
         </div>
@@ -388,6 +432,9 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
             ))}
           </div>
         )}
+
+        <p className="ip-guide"><FiInfo aria-hidden="true" /> راهنما: یک کارت را انتخاب کنید، جزئیات و پروفایل مدرس را ببینید و انتخاب خود را تأیید کنید.</p>
+        <a href="#course-info" className="ip-back"><FiArrowUp aria-hidden="true" /> بازگشت به اطلاعات دوره</a>
       </div>
 
       {chosen && (
@@ -405,9 +452,14 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
             </div>
             <p className="muted" style={{ fontSize: 13 }}>انتخاب انجام شد؛ ثبت‌نام هنوز قطعی نیست و تا پیش از تکمیل آن می‌توانید مدرس دیگری انتخاب کنید.</p>
             <div className="ip-confirm-actions">
+              <button type="button" className="btn btn-outline" onClick={() => setChosen(null)}>بازگشت و انتخاب مدرس دیگر</button>
               <a href={registerUrl(chosen)} className="btn btn-gold btn-matte">ادامه فرایند ثبت‌نام</a>
-              <button type="button" className="btn btn-outline" onClick={() => setChosen(null)}>انتخاب مدرس دیگر</button>
             </div>
+            <ol className="ip-steps" aria-label="مراحل بعدی">
+              <li>ورود با شماره موبایل و تأیید هویت</li>
+              <li>ثبت‌نام و پرداخت بیعانه</li>
+              <li>تأیید قطعی ثبت‌نام و رزرو صندلی کلاس</li>
+            </ol>
           </div>
         </div>
       )}

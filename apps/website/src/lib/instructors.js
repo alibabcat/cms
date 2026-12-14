@@ -18,6 +18,24 @@ export async function getCourseInstructors(courseId) {
 }
 
 /**
+ * The same, plus `studentVideos`: the published student videos of the course's teachers,
+ * each with its teacher's name and slug, for the course page's «تجربه دانشجویان». The
+ * teachers themselves come back without their videos, so the picker gets no extra weight.
+ */
+export async function getCourseInstructorsWithVideos(courseId) {
+  const list = (await serverGet(`/instructors?course=${encodeURIComponent(courseId)}&videos=1`)) || []
+  const studentVideos = list
+    .filter((i) => i.type === 'TEACHER')
+    .flatMap((t) => (t.videos || []).map((v) => ({ ...v, teacher: { name: t.name, slug: t.slug } })))
+  const strip = ({ videos, ...rest }) => rest
+  return {
+    mentors: list.filter((i) => i.type === 'MENTOR').map(strip),
+    teachers: list.filter((i) => i.type === 'TEACHER').map(strip),
+    studentVideos,
+  }
+}
+
+/**
  * One instructor, or null when there is none by that slug (the page answers 404).
  * Any other failure throws, so the page answers 500: a search engine retries a 5xx
  * later, but treats a 404 as the page being gone and drops it from its index.

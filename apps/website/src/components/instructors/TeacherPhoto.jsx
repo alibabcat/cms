@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cardImage } from '@/components/instructors/labels.js'
 
 /**
@@ -11,13 +11,23 @@ import { cardImage } from '@/components/instructors/labels.js'
  * normal photo directly, as it does for visitors who turned motion off
  * (prefers-reduced-motion).
  *
- * One <img>, so the containers' own `img` styling applies unchanged. The animation (an
+ * A switch to a different picture (back to the normal photo on leave, or straight to the
+ * pose) is a short crossfade: the new image waits until it has loaded, then fades in over
+ * the old one, which fades out and is dropped. Where the pictures meet frame for frame
+ * (the normal photo is the animation's first frame, the pose its last) the switch is a cut,
+ * made once the new image has loaded: a crossfade of two transparent copies of one
+ * picture dims it for a moment. The animation is made to play once and hold its last frame
+ * (playOnce), so the cut to the pose never catches it starting over. The images are stacked in one grid cell (.tp in instructors.css), so the
+ * containers' own `img` styling applies to each of them unchanged. The animation (an
  * animated GIF or WebP) is fetched once per page and replayed from a fresh object URL,
  * which is what makes a browser start it from its first frame again; its length is read
  * from its own frame durations.
  */
 
 const animations = new Map() // url -> Promise<{ blob, ms }>
+
+/** The crossfade's length; .tp-in / .tp-out in instructors.css use the same. */
+export const FADE_MS = 280
 
 const isWebp = (bytes) => bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WEBP'
 const ascii = (bytes, at, n) => String.fromCharCode(...bytes.subarray(at, at + n))
@@ -36,7 +46,7 @@ function loadAnimation(url) {
       })
       .then((buf) => {
         const bytes = new Uint8Array(buf)
-        return { blob: new Blob([buf], { type: isWebp(bytes) ? 'image/webp' : 'image/gif' }), ms: animationDuration(bytes) }
+        return { blob: new Blob([playOnce(bytes)], { type: isWebp(bytes) ? 'image/webp' : 'image/gif' }), ms: animationDuration(bytes) }
       })
       .catch((e) => {
         animations.delete(url)
@@ -45,6 +55,38 @@ function loadAnimation(url) {
     animations.set(url, loading)
   }
   return animations.get(url)
+}
+
+/**
+ * The animation's bytes, made to play once and stop on the last frame: an animated WebP's
+ * loop count (ANIM chunk, 2 bytes after its background colour) set to 1, a GIF's
+ * NETSCAPE2.0 looping block taken out. Anything else comes back unchanged.
+ */
+export function playOnce(bytes) {
+  const out = bytes.slice()
+  if (isWebp(out)) {
+    let at = 12
+    while (at + 8 <= out.length) {
+      const size = out[at + 4] | (out[at + 5] << 8) | (out[at + 6] << 16) | (out[at + 7] << 24)
+      if (size < 0) break
+      if (ascii(out, at, 4) === 'ANIM' && at + 14 <= out.length) {
+        out[at + 12] = 1
+        out[at + 13] = 0
+        break
+      }
+      at += 8 + size + (size & 1)
+    }
+    return out
+  }
+  for (let i = 0; i + 19 <= out.length; i++) {
+    if (out[i] === 0x21 && out[i + 1] === 0xff && out[i + 2] === 0x0b && ascii(out, i + 3, 11) === 'NETSCAPE2.0' && out[i + 14] === 0x03 && out[i + 18] === 0x00) {
+      const once = new Uint8Array(out.length - 19)
+      once.set(out.subarray(0, i))
+      once.set(out.subarray(i + 19), i)
+      return once
+    }
+  }
+  return out
 }
 
 /**
@@ -89,12 +131,15 @@ export default function TeacherPhoto({ teacher, image, alt = '', loading, play =
   const pose = teacher?.poseUrl || ''
   const gif = pose ? teacher?.transitionGifUrl || '' : ''
   const [hover, setHover] = useState(false)
-  const [src, setSrc] = useState(normal)
+  // What to show, and whether to crossfade to it (false: a cut, where the pictures meet).
+  const [want, setWant] = useState({ src: normal, fade: true })
+  const src = want.src
+  const show = (next, fade = true) => setWant((w) => (w.src === next && w.fade === fade ? w : { src: next, fade }))
   const active = Boolean(pose) && (play || hover)
 
   useEffect(() => {
     if (!active) {
-      setSrc(normal)
+      show(normal)
       return
     }
     let cancelled = false
@@ -103,33 +148,74 @@ export default function TeacherPhoto({ teacher, image, alt = '', loading, play =
     new Image().src = pose // ready for the end of the animation, so it does not flash
     const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (!gif || still) {
-      setSrc(pose)
+      show(pose)
       return
     }
     loadAnimation(gif)
       .then(({ blob, ms }) => {
         if (cancelled) return
         objectUrl = URL.createObjectURL(blob)
-        setSrc(objectUrl)
-        timer = setTimeout(() => !cancelled && setSrc(pose), ms || 1200)
+        show(objectUrl, false)
+        // A little past the end: the animation holds its last frame, and it starts once painted.
+        timer = setTimeout(() => !cancelled && show(pose, false), (ms || 1200) + 150)
       })
-      .catch(() => !cancelled && setSrc(pose))
+      .catch(() => !cancelled && show(pose))
     return () => {
       cancelled = true
       clearTimeout(timer)
-      if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), 0)
+      // Kept until the animation has faded out.
+      if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), FADE_MS + 500)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- show is a stable setter wrapper
   }, [active, normal, pose, gif])
 
+  // The stacked images: the last ready one is shown; one still loading waits unseen on top.
+  const [layers, setLayers] = useState(() => [{ key: 0, src: normal, ready: true }])
+  const nextKey = useRef(1)
+
+  useEffect(() => {
+    if (!want.src) return
+    setLayers((ls) => (ls[ls.length - 1]?.src === want.src ? ls : [...ls.slice(-2), { key: nextKey.current++, src: want.src, fade: want.fade, ready: false }]))
+  }, [want])
+
+  /** Drops every layer under `key`, once it has faded in. */
+  const settle = (key) => setLayers((ls) => {
+    const i = ls.findIndex((l) => l.key === key)
+    return i > 0 ? ls.slice(i) : ls
+  })
+  const ready = (key) => {
+    setLayers((ls) => {
+      const i = ls.findIndex((l) => l.key === key && !l.ready)
+      if (i < 0) return ls
+      const done = ls.map((l) => (l.key === key ? { ...l, ready: true } : l))
+      return ls[i].fade ? done : done.slice(i) // a cut: the layers under it go at once
+    })
+    setTimeout(() => settle(key), FADE_MS + 200) // in case animationend never comes (animations off)
+  }
+
   if (!src) return null
+  let shown = -1
+  layers.forEach((l, i) => { if (l.ready) shown = i })
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- ERP images through /erp-media, and a blob: URL for the animation
-    <img
-      src={src}
-      alt={alt}
-      loading={loading}
-      onPointerEnter={() => setHover(true)}
-      onPointerLeave={() => setHover(false)}
-    />
+    <span className="tp" onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
+      {layers.map((l, i) => {
+        const cls = !l.ready ? 'tp-wait' : i < shown ? 'tp-out' : i > 0 && l.fade ? 'tp-in' : undefined
+        return (
+          // eslint-disable-next-line @next/next/no-img-element -- ERP images through /erp-media, and a blob: URL for the animation
+          <img
+            key={l.key}
+            src={l.src}
+            alt={i === shown ? alt : ''}
+            aria-hidden={i === shown ? undefined : true}
+            loading={loading}
+            className={cls}
+            ref={l.ready ? undefined : (el) => { if (el?.complete && el.naturalWidth) ready(l.key) }}
+            onLoad={l.ready ? undefined : () => ready(l.key)}
+            onError={l.ready ? undefined : () => ready(l.key)}
+            onAnimationEnd={cls === 'tp-in' ? () => settle(l.key) : undefined}
+          />
+        )
+      })}
+    </span>
   )
 }

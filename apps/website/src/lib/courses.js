@@ -61,17 +61,6 @@ function paragraphs(text) {
 }
 
 /**
- * The mentor box: the one written in the website content, else the product's
- * ERP instructors, else nothing (the page shows the institute's own card).
- */
-function mentorOf(website, instructors) {
-  if (website.mentor?.name || website.mentor?.bio) return { ...website.mentor, imageUrl: erpUrl(website.mentor.imageUrl) }
-  const first = instructors?.[0]
-  if (!first?.name) return null
-  return { name: instructors.map((i) => i.name).join('، '), title: first.title || '', bio: '', imageUrl: erpUrl(first.imageUrl) }
-}
-
-/**
  * One ERP product in the shape the cards and course page read. The sales end date
  * comes from the product; everything on the page from `website`, which also
  * closes registration by hand (`closed`) or features the course.
@@ -106,7 +95,6 @@ export function toCourse(product, now = Date.now()) {
     preRegistration: product.preRegistration === true && Number(product.preRegistrationAmount) > 0,
     preRegistrationAmount: product.preRegistration === true ? Number(product.preRegistrationAmount) || 0 : 0,
     buyUrl: `/checkout?course=${encodeURIComponent(product.id)}`,
-    mentor: mentorOf(website, product.instructors),
     details: {
       tagline: website.tagline || product.description || excerpt,
       courseType: website.courseType || '',

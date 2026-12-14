@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import { getCourseBySlug } from '@/lib/courses.js'
 import CourseDetailView from '@/components/CourseDetailView.jsx'
-import { getCourseInstructors } from '@/lib/instructors.js'
+import { getCourseInstructorsWithVideos } from '@/lib/instructors.js'
 import { getSettings } from '@/lib/server-api.js'
 import { parsePickerSettings } from '@/components/instructors/labels.js'
 
@@ -30,12 +30,13 @@ export default async function CoursePage({ params }) {
   if (!course) notFound()
   // The «الان وقتشه» teachers and supervising mentor linked to this course in
   // /admin/instructors; a course with none renders as before.
-  const [{ teachers, mentors }, settings] = await Promise.all([getCourseInstructors(course.id), getSettings()])
+  const [{ teachers, mentors, studentVideos }, settings] = await Promise.all([getCourseInstructorsWithVideos(course.id), getSettings()])
   return (
     <CourseDetailView
       course={course}
       teachers={teachers}
       mentors={mentors}
+      studentVideos={studentVideos}
       pickerSettings={parsePickerSettings(settings.instructorPicker)}
     />
   )

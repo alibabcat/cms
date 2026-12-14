@@ -1,0 +1,113 @@
+/*
+ * Animated blurred backdrop behind an image. The frame shrink-wraps the image
+ * (plus --glow-pad around it), so the backdrop always follows the image size.
+ * Colours: --glow-color (main) and --glow-dark, defaulting to the site's
+ * emerald / emerald-dark from globals.css. One layer set, six variants picked
+ * by data-variant.
+ */
+.frame {
+  --glow-color: var(--emerald, #07543a);
+  --glow-dark: var(--emerald-dark, #03291f);
+  --glow-pad: clamp(14px, 5vw, 40px);
+  --c1: color-mix(in srgb, var(--glow-color) 55%, #fff);
+  --c2: var(--glow-color);
+  --c3: color-mix(in srgb, var(--glow-color) 50%, var(--glow-dark));
+  --c4: var(--glow-dark);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--glow-pad);
+  border-radius: 20px;
+  background: #030504;
+}
+
+.frame > i {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  will-change: transform;
+}
+
+/* Layers fade in once a variant is chosen on the client. */
+.frame[data-variant] > i { opacity: var(--o, 1); }
+
+.vignette {
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, 0.6) 100%);
+}
+
+.image {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.8), 0 0 0 1px color-mix(in srgb, var(--c1) 30%, transparent);
+}
+
+@keyframes spin { to { transform: rotate(1turn); } }
+@keyframes breathe { 0%, 100% { transform: scale(0.8); opacity: 0.5; } 50% { transform: scale(1.25); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .frame > i { animation: none !important; }
+}
+
+/* ---- aurora ---- */
+.frame[data-variant='aurora'] > i:nth-child(1) { inset: -50%; background: conic-gradient(var(--c4), var(--c2) 15%, #030504 30%, var(--c1) 45%, #030504 60%, var(--c3) 75%, var(--c1) 88%, var(--c4)); filter: blur(60px); --o: 0.45; animation: spin 14s linear infinite; }
+.frame[data-variant='aurora'] > i:nth-child(2),
+.frame[data-variant='aurora'] > i:nth-child(3),
+.frame[data-variant='aurora'] > i:nth-child(4) { border-radius: 50%; filter: blur(50px); }
+.frame[data-variant='aurora'] > i:nth-child(2) { width: 60%; height: 70%; left: -10%; top: -15%; background: radial-gradient(circle, var(--c2), var(--c3) 55%, transparent 75%); animation: au1 9s ease-in-out infinite; }
+.frame[data-variant='aurora'] > i:nth-child(3) { width: 55%; height: 65%; right: -12%; bottom: -18%; background: radial-gradient(circle, var(--c1), var(--c2) 50%, transparent 75%); --o: 0.75; animation: au2 11s ease-in-out infinite; }
+.frame[data-variant='aurora'] > i:nth-child(4) { width: 45%; height: 55%; left: 35%; top: 30%; background: radial-gradient(circle, var(--c3), var(--c4) 60%, transparent 80%); animation: au3 8s ease-in-out infinite; }
+@keyframes au1 { 0%, 100% { transform: none; } 25% { transform: translate(70%, 10%) scale(1.3); } 50% { transform: translate(90%, 60%) scale(0.9); } 75% { transform: translate(20%, 70%) scale(1.2); } }
+@keyframes au2 { 0%, 100% { transform: none; } 25% { transform: translate(-80%, -20%) scale(1.25); } 50% { transform: translate(-100%, -70%) scale(0.85); } 75% { transform: translate(-20%, -80%) scale(1.3); } }
+@keyframes au3 { 0%, 100% { transform: none; } 33% { transform: translate(-80%, -60%) scale(1.4); } 66% { transform: translate(60%, -40%) scale(0.8); } }
+
+/* ---- liquid ---- */
+.frame[data-variant='liquid'] > i:not(.vignette) { width: 45%; aspect-ratio: 1; filter: blur(30px); animation: morph 10s ease-in-out infinite; }
+.frame[data-variant='liquid'] > i:nth-child(1) { left: 2%; top: 5%; background: linear-gradient(135deg, var(--c1), var(--c2)); }
+.frame[data-variant='liquid'] > i:nth-child(2) { right: 2%; top: 25%; background: linear-gradient(135deg, var(--c2), var(--c4)); animation-duration: 12s; animation-direction: reverse; animation-delay: -3s; }
+.frame[data-variant='liquid'] > i:nth-child(3) { left: 28%; bottom: -15%; background: linear-gradient(135deg, var(--c2), var(--c3)); animation-duration: 9s; animation-delay: -6s; }
+.frame[data-variant='liquid'] > i:nth-child(4) { width: 30%; right: 22%; top: -12%; background: linear-gradient(135deg, var(--c1), var(--c3)); --o: 0.7; animation-duration: 7s; animation-direction: reverse; }
+@keyframes morph {
+  0%, 100% { border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%; transform: none; }
+  33% { border-radius: 70% 30% 46% 54% / 30% 29% 71% 70%; transform: translate(40%, 30%) rotate(120deg) scale(1.15); }
+  66% { border-radius: 28% 72% 30% 70% / 63% 40% 60% 37%; transform: translate(-30%, 20%) rotate(240deg) scale(0.9); }
+}
+
+/* ---- pulse ---- */
+.frame[data-variant='pulse'] > i:nth-child(1) { inset: 0; background: radial-gradient(circle, var(--c2), var(--c3) 35%, transparent 65%); filter: blur(30px); animation: breathe 4s ease-in-out infinite; }
+.frame[data-variant='pulse'] > i:nth-child(2),
+.frame[data-variant='pulse'] > i:nth-child(3) { left: 50%; top: 50%; width: 40%; aspect-ratio: 1; border-radius: 50%; border: 4px solid var(--c1); filter: blur(5px); animation: ring 3s ease-out infinite; }
+.frame[data-variant='pulse'] > i:nth-child(3) { border-color: var(--c2); animation-delay: -1.5s; }
+.frame[data-variant='pulse'] > i:nth-child(4) { width: 60%; height: 70%; right: -20%; bottom: -30%; border-radius: 50%; background: radial-gradient(circle, var(--c1), var(--c2) 45%, transparent 70%); filter: blur(45px); animation: breathe 5s ease-in-out infinite -2s; }
+@keyframes ring { from { transform: translate(-50%, -50%) scale(0.4); opacity: 1; } to { transform: translate(-50%, -50%) scale(2.6); opacity: 0; } }
+
+/* ---- rays ---- */
+.frame[data-variant='rays'] > i:nth-child(1) { inset: -60%; background: repeating-conic-gradient(color-mix(in srgb, var(--c1) 60%, transparent) 0 6deg, transparent 6deg 24deg); filter: blur(12px); animation: spin 20s linear infinite; }
+.frame[data-variant='rays'] > i:nth-child(2) { inset: -60%; background: repeating-conic-gradient(from 10deg, color-mix(in srgb, var(--c2) 70%, transparent) 0 8deg, transparent 8deg 30deg); filter: blur(16px); animation: spin 26s linear infinite reverse; }
+.frame[data-variant='rays'] > i:nth-child(3) { inset: 0; background: radial-gradient(circle, color-mix(in srgb, var(--c1) 55%, transparent), transparent 45%); animation: breathe 5s ease-in-out infinite; }
+.frame[data-variant='rays'] > i:nth-child(4) { left: -10%; right: -10%; bottom: -30%; height: 60%; border-radius: 50%; background: radial-gradient(circle, var(--c2), var(--c4) 55%, transparent 75%); filter: blur(45px); animation: breathe 6s ease-in-out infinite -3s; }
+
+/* ---- waves ---- */
+.frame[data-variant='waves'] > i:not(.vignette) { left: -50%; width: 200%; height: 40%; border-radius: 50%; filter: blur(36px); animation: wave 8s ease-in-out infinite; }
+.frame[data-variant='waves'] > i:nth-child(1) { top: 0; background: linear-gradient(90deg, transparent, var(--c2), var(--c3), var(--c2), transparent); }
+.frame[data-variant='waves'] > i:nth-child(2) { top: 30%; background: linear-gradient(90deg, transparent, var(--c2), var(--c1), var(--c2), transparent); animation-duration: 10s; animation-direction: reverse; animation-delay: -2s; }
+.frame[data-variant='waves'] > i:nth-child(3) { top: 55%; background: linear-gradient(90deg, transparent, var(--c3), var(--c4), var(--c3), transparent); animation-duration: 7s; animation-delay: -4s; }
+.frame[data-variant='waves'] > i:nth-child(4) { top: 78%; background: linear-gradient(90deg, transparent, var(--c1), transparent); --o: 0.6; animation-duration: 12s; animation-direction: reverse; }
+@keyframes wave { 0%, 100% { transform: translateX(-15%) rotate(-5deg); } 50% { transform: translateX(15%) translateY(35%) rotate(5deg); } }
+
+/* ---- orbit ---- */
+.frame[data-variant='orbit'] > i:not(.vignette) { left: 50%; top: 50%; width: 38%; aspect-ratio: 1; border-radius: 50%; filter: blur(35px); --r: 95%; animation: orb 6s linear infinite; }
+.frame[data-variant='orbit'] > i:nth-child(1) { background: radial-gradient(circle, var(--c2), var(--c3) 50%, transparent 72%); }
+.frame[data-variant='orbit'] > i:nth-child(2) { background: radial-gradient(circle, var(--c1), var(--c2) 50%, transparent 72%); animation-delay: -3s; }
+.frame[data-variant='orbit'] > i:nth-child(3) { width: 28%; --r: 150%; background: radial-gradient(circle, var(--c1), var(--c3) 50%, transparent 72%); animation-duration: 9s; animation-direction: reverse; }
+.frame[data-variant='orbit'] > i:nth-child(4) { width: 28%; --r: 150%; background: radial-gradient(circle, var(--c2), var(--c4) 50%, transparent 72%); animation-duration: 9s; animation-direction: reverse; animation-delay: -4.5s; }
+@keyframes orb { from { transform: translate(-50%, -50%) rotate(0) translateX(var(--r)); } to { transform: translate(-50%, -50%) rotate(1turn) translateX(var(--r)); } }

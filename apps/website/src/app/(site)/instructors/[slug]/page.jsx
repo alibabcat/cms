@@ -33,6 +33,7 @@ import ProfileTracker from '@/components/instructors/ProfileTracker.jsx'
 import SeatMeter from '@/components/instructors/SeatMeter.jsx'
 import { CLASS_MODE_LABEL, cardImage, formatDuration } from '@/components/instructors/labels.js'
 import TeacherPhoto from '@/components/instructors/TeacherPhoto.jsx'
+import GlowImage from '@/components/GlowImage.jsx'
 import '@/components/instructors/instructors.css'
 
 // One «الان وقتشه» instructor: the profile, class and capacity from the ERP (catalog →
@@ -112,7 +113,9 @@ function PersonCard({ person, label }) {
   const img = cardImage(person)
   return (
     <Link href={`/instructors/${person.slug}`} className="pf-person">
-      <span className="pf-person-img">{img ? <img src={img} alt="" loading="lazy" /> : <FiUser />}</span>
+      <span className="pf-person-img">
+        <GlowImage as="span" variant="waves" frameClassName="ip-card-glow">{img ? <img src={img} alt="" loading="lazy" /> : <FiUser />}</GlowImage>
+      </span>
       <span className="pf-person-body">
         {label && <small>{label}</small>}
         <strong>{person.name}</strong>

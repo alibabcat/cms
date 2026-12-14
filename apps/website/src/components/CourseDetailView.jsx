@@ -6,6 +6,9 @@ import { toman, depositWords } from '@/lib/api.js'
 import CoursePackage from '@/components/CoursePackage.jsx'
 import ConsultButton from '@/components/ConsultButton.jsx'
 import InstructorPicker from '@/components/instructors/InstructorPicker.jsx'
+import VideoPlayer from '@/components/VideoPlayer.jsx'
+import { formatDuration } from '@/components/instructors/labels.js'
+import '@/components/instructors/instructors.css'
 import Link from 'next/link'
 import {
   FiGift,
@@ -27,10 +30,16 @@ import {
   FiTrendingUp,
   FiLock,
   FiZap,
+  FiVideo,
+  FiClipboard,
+  FiArrowLeft,
 } from 'react-icons/fi'
 import Image from 'next/image'
 
-export default function CourseDetailView({ course, teachers = [], mentors = [], pickerSettings }) {
+/** At most this many student videos on the course page; the rest are on each teacher's profile. */
+const COURSE_VIDEOS_MAX = 6
+
+export default function CourseDetailView({ course, teachers = [], mentors = [], studentVideos = [], pickerSettings }) {
   // The top of the «الان وقتشه» funnel (BI-01), on courses that have teachers to choose.
   const hasTeachers = teachers.length > 0
   useEffect(() => {
@@ -45,7 +54,7 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
   return (
     <>
       {/* 1. Rich Course Hero Section */}
-      <section className="course-detail-hero">
+      <section id="course-info" className="course-detail-hero">
         <div className="container">
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
             <span className="badge badge-gold">{course.level || 'سطح تخصصی'}</span>
@@ -243,9 +252,9 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
               </div>
               )}
 
-              {/* Box E: Instructor / Mentor Profile. With a picker above, the teachers and
-                  mentor are already shown there. A course with only a mentor in
-                  /admin/instructors shows that mentor here, linked to their page. */}
+              {/* Box E: the course's supervising teacher. With a picker above, the teachers and
+                  mentor are already shown there. A course's teachers are only its «مدرسین»
+                  in the ERP: with none, no teacher box is shown. */}
               {teachers.length === 0 && mentors.length > 0 && (
                 <div className="course-section-card">
                   <h3 className="course-section-title">
@@ -266,51 +275,41 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
                   ))}
                 </div>
               )}
-              {teachers.length === 0 && mentors.length === 0 && (
-              <div className="course-section-card">
-                <h3 className="course-section-title">
-                  <FiAward /> منتور و مدرس دوره
-                </h3>
-                <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <div
-                    style={{
-                      width: 80,
-                      height: 80,
-                      borderRadius: 18,
-                      overflow: 'hidden',
-                      border: '2px solid color-mix(in srgb, var(--green) 42%, transparent)',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Image
-                      src={course.mentor?.imageUrl || '/uploads/kiawosch.png'}
-                      unoptimized={String(course.mentor?.imageUrl || '/uploads/kiawosch.png').startsWith('http')}
-                      alt={course.mentor?.name || 'اساتید مجموعه کیاوش'}
-                      width={80}
-                      height={80}
-                      style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6 }}
-                      onError={(e) => {
-                        e.target.style.display = 'none'
-                        e.target.parentElement.innerHTML = '<span style="font-size: 30px; font-weight: 900; color: var(--green); display: grid; place-items: center; height: 100%;">ک</span>'
-                      }}
-                    />
-                  </div>
-                  <div style={{ flex: 1, minWidth: 220 }}>
-                    {/* The course's mentor from the ERP; without one, the institute's own card. */}
-                    <h4 style={{ fontSize: 17, fontWeight: 900, color: 'var(--text)' }}>{course.mentor?.name || 'اساتید مجموعه کیاوش'}</h4>
-                    <p className="muted" style={{ fontSize: 13, marginTop: 2 }}>
-                      {course.mentor ? course.mentor.title : 'تیم مربیان و معامله‌گران منتخب مجموعه آموزشی کیاوش'}
-                    </p>
-                    <p style={{ fontSize: 13.5, marginTop: 6, lineHeight: 1.8, whiteSpace: 'pre-line' }}>
-                      {course.mentor
-                        ? course.mentor.bio
-                        : 'این کارگاه توسط اساتید و مربیان عملی مجموعه کیاوش تدریس می‌شود تا دانشجویان بتوانند در فضایی کاملاً کاربردی با اعداد استاد کیاوش کار کرده و مهارت‌های معامله‌گری را تقویت کنند.'}
-                    </p>
-                  </div>
-                </div>
-              </div>
 
+              {/* Student experience (wireframe 01): videos from this course's teachers' students. */}
+              {studentVideos.length > 0 && (
+                <div className="course-section-card">
+                  <h3 className="course-section-title">
+                    <FiVideo /> تجربه دانشجویان
+                  </h3>
+                  <div className="pf-videos">
+                    {studentVideos.slice(0, COURSE_VIDEOS_MAX).map((v) => (
+                      <article key={v.id} className="pf-video-card">
+                        <VideoPlayer
+                          src={v.videoUrl}
+                          sources={v.sources}
+                          poster={v.coverUrl}
+                          title={v.title || 'تجربه دانشجو'}
+                          track={{ videoId: `student:${v.id}`, instructor: v.teacher.slug, courseId: String(course.id) }}
+                        />
+                        <div className="pf-video-body">
+                          <h4 style={{ fontSize: 14.5, fontWeight: 800, lineHeight: 1.8 }}>{v.title || 'تجربه دانشجو'}</h4>
+                          <p className="pf-video-meta">
+                            {[v.student?.name || 'دانشجوی دوره', v.student?.courseLabel].filter(Boolean).join(' · ')}
+                            {v.durationSec ? <span className="pf-duration">{formatDuration(v.durationSec)}</span> : null}
+                          </p>
+                          <p className="pf-video-meta">
+                            کلاس <Link href={`/instructors/${v.teacher.slug}?course=${encodeURIComponent(course.slug)}`}>{v.teacher.name}</Link>
+                          </p>
+                          {v.financialClaim && v.riskNote && <p className="pf-risk">{v.riskNote}</p>}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                  <p className="pf-disclaimer">
+                    نتایج هر دانشجو به شرایط و عملکرد خود او بستگی دارد و معامله در بازارهای مالی همراه با ریسک است؛ این تجربه‌ها تضمین سود نیستند.
+                  </p>
+                </div>
               )}
 
               {/* Box F: FAQ Accordion */}
@@ -347,6 +346,19 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
                 </div>
               </div>
               )}
+
+              {/* The site's existing entry assessment (wireframe 01: «ارزیابی ورودی فعلی»). */}
+              <div className="course-section-card">
+                <h3 className="course-section-title">
+                  <FiClipboard /> ارزیابی ورودی
+                </h3>
+                <p style={{ fontSize: 14, lineHeight: 1.9, color: 'var(--muted)' }}>
+                  پیش از ثبت‌نام، با پاسخ به چند سؤال کوتاه سطح دانش، هدف و آمادگی خود را بسنجید تا مسیر مناسب شما روشن‌تر شود.
+                </p>
+                <Link href="/questionnaire" className="btn btn-outline" style={{ marginTop: 12 }}>
+                  شروع ارزیابی ورودی <FiArrowLeft />
+                </Link>
+              </div>
 
             </div>
 
