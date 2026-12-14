@@ -104,6 +104,13 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
               </span>
             )}
           </div>
+
+          {/* Wireframe 01: the course's introduction ends with the invitation to choose a teacher. */}
+          {hasTeachers && !course.soldOut && (
+            <a href="#instructors" className="btn btn-gold btn-matte" style={{ marginTop: 18 }}>
+              مدرس خودت رو انتخاب کن <FiArrowLeft />
+            </a>
+          )}
         </div>
       </section>
 

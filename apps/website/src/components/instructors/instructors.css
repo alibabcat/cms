@@ -45,7 +45,9 @@
 .ip-traits li { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
 .ip-meta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; font-size: 13.5px; color: var(--muted); }
 .ip-meta span { display: inline-flex; gap: 6px; align-items: center; }
-.ip-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; align-items: center; }
+.ip-actions { display: grid; gap: 10px; margin-top: 20px; }
+.ip-actions > .btn { width: 100%; justify-content: center; }
+.ip-actions-sub { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .ip-icon-btn {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 12px;
   border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 13px;
@@ -81,8 +83,8 @@
 .ip-cmp-img { display: grid; place-items: center; width: 72px; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: var(--card-2); }
 .ip-cmp-img img { width: 100%; height: 100%; object-fit: cover; }
 
-.ip-confirm-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .55); }
-.ip-confirm { position: relative; width: min(420px, 100%); padding: 24px; border-radius: 22px; background: var(--card); border: 1px solid var(--gold); text-align: center; }
+.ip-confirm-backdrop { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .55); }
+.ip-confirm { position: relative; width: min(420px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 24px; border-radius: 22px; background: var(--card); border: 1px solid var(--gold); text-align: center; }
 .ip-confirm h3 { font-size: 20px; font-weight: 900; margin-bottom: 14px; }
 .ip-confirm-close { position: absolute; top: 10px; inset-inline-end: 10px; border: 0; background: transparent; color: var(--muted); cursor: pointer; min-width: 40px; min-height: 40px; }
 .ip-confirm-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px; border-radius: 16px; margin-bottom: 12px;
@@ -280,8 +282,8 @@
   .ip-stage { grid-template-columns: 1fr; padding: 16px; gap: 18px; }
   .ip-portrait { max-height: 380px; aspect-ratio: 4 / 5; }
   /* Nine cards in a row of their own that scrolls sideways, not the page. */
-  .ip-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; overscroll-behavior-x: contain; }
-  .ip-card { flex: 0 0 96px; scroll-snap-align: start; }
+  /* Three cards to a row (wireframe 01–02: a 3 × 3 grid on mobile). */
+  .ip-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -354,3 +356,59 @@
 @media (prefers-reduced-motion: reduce) {
   .tp > img.tp-in, .tp > img.tp-out { animation-duration: 1ms; }
 }
+
+/* ---------- Wireframe 01–02: favorites and compare, guide, back link; 05: next steps ---------- */
+.ip-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.ip-lists > .btn { width: 100%; justify-content: center; }
+@media (max-width: 480px) { .ip-lists > .btn { white-space: nowrap; font-size: 12.5px; padding-inline: 8px; gap: 6px; } }
+.ip-lists > .btn.is-on { border-color: var(--gold); color: var(--gold); }
+.ip-favorites { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); font-size: 13px; }
+.ip-chip .ip-chip-go { color: var(--text); min-width: 0; font: inherit; padding: 0 2px; }
+.ip-chip .ip-chip-go:hover { color: var(--gold); }
+.ip-guide { display: flex; align-items: center; gap: 8px; margin-top: 18px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); font-size: 13px; color: var(--muted); }
+.ip-back { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 14px; font-size: 13px; color: var(--text); }
+.ip-back:hover { border-color: var(--gold); color: var(--gold); }
+.ip-steps { margin: 14px 0 0; padding: 0; list-style: none; counter-reset: ip-step; display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); text-align: start; }
+.ip-steps li { counter-increment: ip-step; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; }
+.ip-steps li::before { content: counter(ip-step, persian); display: grid; place-items: center; flex: 0 0 22px; height: 22px; border-radius: 50%; background: var(--card-2); color: var(--text); font-size: 11.5px; }
+
+/* ---------- A compare toggle on the top edge of each card ---------- */
+.ip-strip { padding-top: 14px; }
+.ip-card-wrap { position: relative; display: grid; min-width: 0; }
+.ip-card-cmp {
+  position: absolute; top: -14px; left: 50%; transform: translateX(-50%); z-index: 2;
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--card); color: var(--muted); cursor: pointer; font-size: 14px;
+  box-shadow: 0 4px 12px -6px rgba(0, 0, 0, .35); transition: color .2s, border-color .2s, background .2s;
+}
+.ip-card-cmp:hover { color: var(--gold); border-color: var(--gold); }
+.ip-card-cmp:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.ip-card-cmp.is-on { background: var(--gold); border-color: var(--gold); color: #fff; }
+/* Room for the toggle above the picture. */
+.ip-card { padding-top: 22px; }
+
+/* ---------- Compare: a table on wide screens, a spec sheet on a phone ---------- */
+.ip-cmp-sheet { display: none; }
+@media (max-width: 640px) {
+  .ip-cmp-table { display: none; }
+  .ip-cmp-sheet { display: block; border: 1px solid var(--border); border-radius: 18px; background: var(--card); overflow: clip; }
+  .ip-cmp-sheet-head, .ip-cmp-sheet-cells { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+  .ip-cmp-sheet-head { position: sticky; top: 72px; z-index: 3; gap: 6px; padding: 10px 8px; background: var(--bg-2); border-bottom: 1px solid var(--border); }
+  .ip-cmp-sheet-teacher { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 12px; line-height: 1.5; }
+  .ip-cmp-sheet-teacher .ip-cmp-img { width: 48px; border-radius: 8px; }
+  .ip-cmp-sheet-remove { position: absolute; top: -4px; inset-inline-end: 0; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; min-width: 32px; min-height: 32px; cursor: pointer; }
+  .ip-cmp-sheet-row { border-bottom: 1px solid var(--border); }
+  .ip-cmp-sheet-label { padding: 8px 12px 0; font-size: 11.5px; font-weight: 800; color: var(--gold); }
+  .ip-cmp-sheet-cells { gap: 6px; padding: 4px 8px 10px; }
+  .ip-cmp-sheet-cell { min-width: 0; font-size: 12.5px; line-height: 1.8; text-align: center; overflow-wrap: anywhere; }
+  .ip-cmp-sheet-cell + .ip-cmp-sheet-cell { border-inline-start: 1px dashed var(--border); }
+  .ip-cmp-sheet-cell .ip-seats { margin: 0; }
+  .ip-cmp-sheet-choose { padding: 10px 8px; }
+  .ip-cmp-sheet-choose .btn { width: 100%; justify-content: center; padding-inline: 6px; }
+}
+
+/* Compare (wireframe 04): «مقایسه مدرسین | حذف یا افزودن کارت» */
+.ip-compare-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px; }
+.ip-compare-head h3 { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 900; }
+.ip-compare-head .muted { font-size: 12.5px; }
+#ip-cards { scroll-margin-top: 96px; }

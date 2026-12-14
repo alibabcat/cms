@@ -1,14 +1,20 @@
 'use client'
 
+import { useCallback, useState } from 'react'
 import { saveChoice } from '@/components/instructors/labels.js'
 import { isFull, unavailableLabel } from '@/components/instructors/SeatMeter.jsx'
+import ChoiceConfirm from '@/components/instructors/ChoiceConfirm.jsx'
+import { track } from '@/lib/track.js'
 
 /**
- * «انتخاب این مدرس» on a profile: remembers the choice (shown again at checkout)
- * and continues to the course's existing registration. No seat is taken here; the ERP
- * takes one when the deposit is confirmed.
+ * «انتخاب این مدرس» on a profile: remembers the choice (shown again at checkout) and
+ * shows «مدرس منتخب شما» (wireframe 05), from which the visitor continues to the course's
+ * existing registration or goes back to the picker. No seat is taken here; the ERP takes
+ * one when the deposit is confirmed.
  */
-export default function ChooseInstructorButton({ course, instructor, label = 'انتخاب این مدرس و ادامه ثبت‌نام' }) {
+export default function ChooseInstructorButton({ course, instructor, label = 'انتخاب مدرس و ادامه ثبت‌نام' }) {
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
   if (!course) return null
   if (course.soldOut) {
     return <button type="button" className="btn btn-gold btn-matte" disabled>{course.closedLabel}</button>
@@ -17,14 +23,15 @@ export default function ChooseInstructorButton({ course, instructor, label = 'ا
   if (isFull(instructor)) {
     return <button type="button" className="btn btn-gold btn-matte" disabled>{unavailableLabel(instructor)}</button>
   }
-  const href = `${course.buyUrl}${course.buyUrl.includes('?') ? '&' : '?'}instructor=${encodeURIComponent(instructor.slug)}`
+  function choose() {
+    saveChoice({ courseId: String(course.id), courseTitle: course.title, slug: instructor.slug, name: instructor.name })
+    track('instructor_choose', { courseId: String(course.id), instructor: instructor.slug })
+    setOpen(true)
+  }
   return (
-    <a
-      href={href}
-      className="btn btn-gold btn-matte"
-      onClick={() => saveChoice({ courseId: String(course.id), courseTitle: course.title, slug: instructor.slug, name: instructor.name })}
-    >
-      {label}
-    </a>
+    <>
+      <button type="button" className="btn btn-gold btn-matte" onClick={choose}>{label}</button>
+      {open && <ChoiceConfirm course={course} teacher={instructor} onClose={close} backHref={`/courses/${course.slug}#instructors`} />}
+    </>
   )
 }

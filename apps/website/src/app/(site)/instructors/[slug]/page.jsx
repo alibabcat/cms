@@ -376,11 +376,15 @@ export default async function InstructorPage({ params, searchParams }) {
         {isTeacher && (
           <Section icon={FiCalendar} title="برنامه کلاس">
             <div className="pf-schedule">
+              <div>
               <ul className="pf-facts">
                 <li><FiCalendar aria-hidden="true" /> <span>{instructor.scheduleText || 'زمان کلاس پس از ثبت‌نام اعلام می‌شود'}</span></li>
                 {mode && <li><FiMapPin aria-hidden="true" /> <span>{mode}</span></li>}
                 {course && <li><FiBookOpen aria-hidden="true" /> <span>{course.title}</span></li>}
               </ul>
+              {/* «برنامه کلاس | ظرفیت واقعی» (wireframe 03) */}
+              {course && !course.soldOut && <SeatMeter seats={instructor.seats} />}
+              </div>
               {mentors.length > 0 && (
                 <div className="pf-schedule-mentor">
                   {mentors.map((m) => <PersonCard key={m.id} person={m} label="زیر نظر مدرس ناظر دوره" />)}

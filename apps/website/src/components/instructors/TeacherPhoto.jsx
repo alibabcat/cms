@@ -4,15 +4,16 @@ import { useEffect, useRef, useState } from 'react'
 import { cardImage } from '@/components/instructors/labels.js'
 
 /**
- * A teacher's photo that comes alive: the normal photo at rest; on hover (or while `play`
- * is on) the transition animation plays once, then the pose photo stays until the pointer
- * leaves. All three are set in the ERP (تصویر عادی، تصویر ژست، GIF / WebP متحرک گذار).
+ * A teacher's photo that comes alive: the normal photo at rest; the first hover (or `play`)
+ * starts the transition animation, which plays once to the end, and the pose photo then
+ * stays. Leaving does nothing: the animation is not cut short and the photo does not go
+ * back. All three are set in the ERP (تصویر عادی، تصویر ژست، GIF / WebP متحرک گذار).
  * Without a pose photo it is a plain image; without an animation the pose replaces the
  * normal photo directly, as it does for visitors who turned motion off
  * (prefers-reduced-motion).
  *
- * A switch to a different picture (back to the normal photo on leave, or straight to the
- * pose) is a short crossfade: the new image waits until it has loaded, then fades in over
+ * A switch to a different picture (straight to the pose, or back to the normal photo when
+ * `play` turns off without a hover) is a short crossfade: the new image waits until it has loaded, then fades in over
  * the old one, which fades out and is dropped. Where the pictures meet frame for frame
  * (the normal photo is the animation's first frame, the pose its last) the switch is a cut,
  * made once the new image has loaded: a crossfade of two transparent copies of one
@@ -130,12 +131,13 @@ export default function TeacherPhoto({ teacher, image, alt = '', loading, play =
   const normal = image || restingImage(teacher)
   const pose = teacher?.poseUrl || ''
   const gif = pose ? teacher?.transitionGifUrl || '' : ''
-  const [hover, setHover] = useState(false)
+  // Set on the first hover and never cleared: leaving changes nothing.
+  const [hovered, setHovered] = useState(false)
   // What to show, and whether to crossfade to it (false: a cut, where the pictures meet).
   const [want, setWant] = useState({ src: normal, fade: true })
   const src = want.src
   const show = (next, fade = true) => setWant((w) => (w.src === next && w.fade === fade ? w : { src: next, fade }))
-  const active = Boolean(pose) && (play || hover)
+  const active = Boolean(pose) && (play || hovered)
 
   useEffect(() => {
     if (!active) {
@@ -197,7 +199,7 @@ export default function TeacherPhoto({ teacher, image, alt = '', loading, play =
   let shown = -1
   layers.forEach((l, i) => { if (l.ready) shown = i })
   return (
-    <span className="tp" onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
+    <span className="tp" onPointerEnter={() => setHovered(true)}>
       {layers.map((l, i) => {
         const cls = !l.ready ? 'tp-wait' : i < shown ? 'tp-out' : i > 0 && l.fade ? 'tp-in' : undefined
         return (

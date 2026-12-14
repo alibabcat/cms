@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { FiUser, FiCheck, FiColumns, FiHeart, FiX, FiCalendar, FiMapPin, FiArrowLeft, FiAward, FiVolume2, FiVolumeX, FiZap, FiZapOff, FiInfo, FiArrowUp } from 'react-icons/fi'
 import { CLASS_MODE_LABEL, cardImage, saveChoice, COMPARE_MAX, compareKey as compareKeyOf, PICKER_DEFAULTS } from '@/components/instructors/labels.js'
 import InstructorCompare from '@/components/instructors/InstructorCompare.jsx'
+import ChoiceConfirm from '@/components/instructors/ChoiceConfirm.jsx'
 import SeatMeter, { isFull, unavailableLabel } from '@/components/instructors/SeatMeter.jsx'
 import TeacherPhoto, { restingImage } from '@/components/instructors/TeacherPhoto.jsx'
 import GlowImage from '@/components/GlowImage.jsx'
@@ -130,13 +131,7 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
     })
   }, [teacher, lastKey, seenKey])
 
-  // The choice card closes on Escape, like any dialog.
-  useEffect(() => {
-    if (!chosen) return
-    const onKey = (e) => e.key === 'Escape' && setChosen(null)
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [chosen])
+  const closeChoice = useCallback(() => setChosen(null), [])
 
   const select = useCallback((idx, focus = false) => {
     const n = teachers.length
@@ -196,7 +191,6 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
 
   const compared = useMemo(() => compare.map((s) => teachers.find((t) => t.slug === s)).filter(Boolean), [compare, teachers])
   const favored = useMemo(() => teachers.filter((t) => favorites.includes(t.slug)), [favorites, teachers])
-  const registerUrl = (t) => `${course.buyUrl}${course.buyUrl.includes('?') ? '&' : '?'}instructor=${encodeURIComponent(t.slug)}`
 
   if (!teacher) return null
   // Simple mode: no movement and no clips, for the admin's setting, the visitor's choice
@@ -321,30 +315,46 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
           </div>
         </div>
 
-        <div className="ip-strip" role="listbox" aria-label="مدرسین دوره" aria-orientation="horizontal" onKeyDown={onKeyDown}>
-          {teachers.map((t, i) => (
-            <button
-              key={t.slug}
-              ref={(el) => (cardRefs.current[i] = el)}
-              type="button"
-              role="option"
-              aria-selected={i === active}
-              tabIndex={i === active ? 0 : -1}
-              className={`ip-card${i === active ? ' is-active' : ''}${isFull(t) ? ' is-full' : ''}`}
-              aria-label={isFull(t) ? `${t.name} — ${unavailableLabel(t)}` : undefined}
-              onClick={() => select(i)}
-            >
-              {isFull(t) && <span className="ip-card-full" aria-hidden="true">{t.seats.full ? 'تکمیل' : 'ثبت‌نام بسته'}</span>}
-              <span className="ip-card-img">
-                <GlowImage as="span" variant="waves" frameClassName="ip-card-glow">
-                  {restingImage(t) ? <TeacherPhoto teacher={t} loading="lazy" /> : <FiUser />}
-                </GlowImage>
-              </span>
-              <span className="ip-card-name">{t.name}</span>
-              {i === active && <span className="ip-card-state">انتخاب فعلی</span>}
-              {favorites.includes(t.slug) && <FiHeart className="ip-card-fav" aria-label="علاقه‌مندی" />}
-            </button>
-          ))}
+        <div id="ip-cards" className="ip-strip" role="listbox" aria-label="مدرسین دوره" aria-orientation="horizontal" onKeyDown={onKeyDown}>
+          {teachers.map((t, i) => {
+            const inCompare = compare.includes(t.slug)
+            return (
+              // The card and its compare toggle side by side: a button cannot hold another button.
+              <div key={t.slug} className="ip-card-wrap" role="none">
+                <button
+                  type="button"
+                  className={`ip-card-cmp${inCompare ? ' is-on' : ''}`}
+                  aria-pressed={inCompare}
+                  aria-label={inCompare ? `حذف ${t.name} از مقایسه` : `افزودن ${t.name} به مقایسه`}
+                  title={inCompare ? 'در مقایسه' : 'افزودن به مقایسه'}
+                  tabIndex={i === active ? 0 : -1}
+                  onClick={() => toggleCompare(t.slug)}
+                >
+                  {inCompare ? <FiCheck /> : <FiColumns />}
+                </button>
+                <button
+                  ref={(el) => (cardRefs.current[i] = el)}
+                  type="button"
+                  role="option"
+                  aria-selected={i === active}
+                  tabIndex={i === active ? 0 : -1}
+                  className={`ip-card${i === active ? ' is-active' : ''}${isFull(t) ? ' is-full' : ''}`}
+                  aria-label={isFull(t) ? `${t.name} — ${unavailableLabel(t)}` : undefined}
+                  onClick={() => select(i)}
+                >
+                  {isFull(t) && <span className="ip-card-full" aria-hidden="true">{t.seats.full ? 'تکمیل' : 'ثبت‌نام بسته'}</span>}
+                  <span className="ip-card-img">
+                    <GlowImage as="span" variant="waves" frameClassName="ip-card-glow">
+                      {restingImage(t) ? <TeacherPhoto teacher={t} loading="lazy" /> : <FiUser />}
+                    </GlowImage>
+                  </span>
+                  <span className="ip-card-name">{t.name}</span>
+                  {i === active && <span className="ip-card-state">انتخاب فعلی</span>}
+                  {favorites.includes(t.slug) && <FiHeart className="ip-card-fav" aria-label="علاقه‌مندی" />}
+                </button>
+              </div>
+            )
+          })}
         </div>
 
         {/* «علاقه‌مندی‌ها | مقایسه مدرسین» (wireframe 01–02) */}
@@ -417,6 +427,7 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
             soldOut={course.soldOut}
             onRemove={toggleCompare}
             onChoose={(t) => choose(t)}
+            courseSlug={course.slug}
           />
         )}
 
@@ -437,32 +448,7 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
         <a href="#course-info" className="ip-back"><FiArrowUp aria-hidden="true" /> بازگشت به اطلاعات دوره</a>
       </div>
 
-      {chosen && (
-        <div className="ip-confirm-backdrop" role="dialog" aria-modal="true" aria-labelledby="ip-confirm-title" onClick={(e) => e.target === e.currentTarget && setChosen(null)}>
-          <div className="ip-confirm">
-            <button type="button" className="ip-confirm-close" aria-label="بستن" onClick={() => setChosen(null)}><FiX /></button>
-            <h3 id="ip-confirm-title">مدرس منتخب شما</h3>
-            <div className="ip-confirm-card">
-              <span className="ip-confirm-img">{chosen.poseUrl || cardImage(chosen) ? <img src={chosen.poseUrl || cardImage(chosen)} alt="" /> : <FiUser />}</span>
-              <strong>{chosen.name}</strong>
-              <span className="muted">{course.title}</span>
-              {chosen.scheduleText && <span className="muted"><FiCalendar /> {chosen.scheduleText}</span>}
-              <SeatMeter seats={chosen.seats} compact />
-              <span className="ip-pending">در انتظار تکمیل ثبت‌نام</span>
-            </div>
-            <p className="muted" style={{ fontSize: 13 }}>انتخاب انجام شد؛ ثبت‌نام هنوز قطعی نیست و تا پیش از تکمیل آن می‌توانید مدرس دیگری انتخاب کنید.</p>
-            <div className="ip-confirm-actions">
-              <button type="button" className="btn btn-outline" onClick={() => setChosen(null)}>بازگشت و انتخاب مدرس دیگر</button>
-              <a href={registerUrl(chosen)} className="btn btn-gold btn-matte">ادامه فرایند ثبت‌نام</a>
-            </div>
-            <ol className="ip-steps" aria-label="مراحل بعدی">
-              <li>ورود با شماره موبایل و تأیید هویت</li>
-              <li>ثبت‌نام و پرداخت بیعانه</li>
-              <li>تأیید قطعی ثبت‌نام و رزرو صندلی کلاس</li>
-            </ol>
-          </div>
-        </div>
-      )}
+      {chosen && <ChoiceConfirm course={course} teacher={chosen} onClose={closeChoice} />}
     </section>
   )
 }
