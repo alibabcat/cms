@@ -204,3 +204,40 @@ test('gathering: a gathering with no plan in the ERP is written on the order, no
   assert.match(updates[0].erpError, /طرح فروش/)
   assert.equal(requests.some((r) => r.key.includes('course-orders')), false)
 })
+
+// ---------- «الان وقتشه»: the chosen teacher ----------
+
+const lineup = { teachers: [
+  { id: 't-free', slug: 'ali', name: 'علی', type: 'TEACHER', seats: { capacity: 35, taken: 3, remaining: 32, full: false } },
+  { id: 't-full', slug: 'sara', name: 'سارا', type: 'TEACHER', seats: { capacity: 35, taken: 35, remaining: 0, full: true } },
+  { id: 't-closed', slug: 'reza', name: 'رضا', type: 'TEACHER', seats: { capacity: 35, taken: 3, remaining: 32, full: false, closed: true, open: false } },
+  { id: 't-mentor', slug: 'kia', name: 'استاد کیاوش', type: 'MENTOR', seats: null },
+] }
+
+test('teacher: none chosen is allowed; a free class is taken by slug', () => {
+  assert.equal(erp.chosenTeacher(lineup, ''), null)
+  assert.equal(erp.chosenTeacher(lineup, undefined), null)
+  assert.deepEqual(erp.chosenTeacher(lineup, ' ALI '), { id: 't-free', name: 'علی' })
+})
+
+test('teacher: a full class is refused with 409 before anything is issued', () => {
+  assert.throws(() => erp.chosenTeacher(lineup, 'sara'), (e) => e.status === 409 && /تکمیل/.test(e.message))
+})
+
+test('teacher: a class closed by staff is refused with 409, even with seats free', () => {
+  assert.throws(() => erp.chosenTeacher(lineup, 'reza'), (e) => e.status === 409 && /بسته/.test(e.message))
+})
+
+test('teacher: one the course does not offer, or a mentor, is refused', () => {
+  assert.throws(() => erp.chosenTeacher(lineup, 'nobody'), (e) => e.status === 400)
+  assert.throws(() => erp.chosenTeacher(lineup, 'kia'), (e) => e.status === 400)
+})
+
+test('report: the chosen teacher goes to the ERP with the deposit', async () => {
+  upstream({ 'POST http://erp.test/api/website/deposit-payments': [200, { data: { transactionId: 'tx-9', seat: 'seated' } }] })
+  await erp.reportDeposit({ id: 5, status: 'PAID', proformaId: 'pf-5', total: 1_000_000, trackId: '77', teacherId: 't-free' })
+  assert.deepEqual(requests[0].body, { proformaId: 'pf-5', amount: 1_000_000, trackId: 77, teacherId: 't-free' })
+  upstream({ 'POST http://erp.test/api/website/deposit-payments': [200, { data: { transactionId: 'tx-10' } }] })
+  await erp.reportDeposit({ id: 6, status: 'PAID', proformaId: 'pf-6', total: 1_000_000, trackId: '78' })
+  assert.equal('teacherId' in requests[0].body, false)
+})

@@ -21,7 +21,7 @@ const STATUS = { DRAFT: 'پیش‌نویس', APPROVED: 'تأیید شده', PUBL
 const statusBadge = (s) => <span className={`badge${s === 'PUBLISHED' ? '' : ' badge-gold'}`}>{STATUS[s] || s}</span>
 
 const emptyStudent = { name: '', photoUrl: '', showName: false, courseLabel: '', attendedAt: '', consentNote: '', status: 'DRAFT', sortOrder: 0 }
-const emptyVideo = { title: '', description: '', videoUrl: '', sources: [], coverUrl: '', durationSec: '', instructorId: '', featured: false, sortOrder: 0, status: 'DRAFT', financialClaim: false, claimEvidence: '', riskNote: '' }
+const emptyVideo = { title: '', description: '', videoUrl: '', sources: [], coverUrl: '', durationSec: '', teacherId: '', featured: false, sortOrder: 0, status: 'DRAFT', financialClaim: false, claimEvidence: '', riskNote: '' }
 
 /** An editor sees the status but cannot pick past draft; the server refuses it too. */
 function StatusSelect({ value, onChange, canPublish }) {
@@ -82,7 +82,7 @@ export default function AdminStudents() {
 
   async function saveVideo(e) {
     e.preventDefault()
-    const { id, studentId, student, instructor, createdAt, updatedAt, status, ...rest } = video
+    const { id, studentId, student, instructor, instructorId: _legacy, createdAt, updatedAt, status, ...rest } = video
     const body = canPublish ? { ...rest, status } : rest
     const ok = await run(() => (id ? api.put(`/students/videos/${id}`, body) : api.post(`/students/${studentId}/videos`, body)))
     if (ok) {
@@ -175,7 +175,7 @@ export default function AdminStudents() {
             </div>
             <div className="field">
               <label>مدرس</label>
-              <select value={video.instructorId ?? ''} onChange={setV('instructorId')} className="btn btn-outline btn-sm" style={{ width: '100%' }}>
+              <select value={video.teacherId ?? ''} onChange={setV('teacherId')} className="btn btn-outline btn-sm" style={{ width: '100%' }}>
                 <option value="">— بدون مدرس —</option>
                 {instructors.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
               </select>
@@ -281,7 +281,7 @@ export default function AdminStudents() {
                     <td>{statusBadge(v.status)}</td>
                     <td>
                       <div className="row">
-                        <button className="btn btn-outline btn-sm" onClick={() => { setEditing(null); setVideo({ ...emptyVideo, ...v, instructorId: v.instructorId ?? '', durationSec: v.durationSec ?? '' }) }}>
+                        <button className="btn btn-outline btn-sm" onClick={() => { setEditing(null); setVideo({ ...emptyVideo, ...v, teacherId: v.teacherId ?? '', durationSec: v.durationSec ?? '' }) }}>
                           <FiEdit2 /> ویرایش
                         </button>
                         {(canPublish || v.status === 'DRAFT') && (

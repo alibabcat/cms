@@ -1,8 +1,9 @@
 import 'server-only'
 import { serverGet } from '@/lib/server-api.js'
 
-// «الان وقتشه» instructors, from the Express API (routes/instructors.js). Only
-// published instructors and published student videos ever reach the site.
+// «الان وقتشه» instructors, from the Express API (routes/instructors.js), which reads
+// them from the ERP with each class's seats. Only active teachers and published student
+// videos ever reach the site.
 
 const API_ORIGIN = process.env.API_ORIGIN || 'http://localhost:4635'
 
@@ -33,20 +34,4 @@ export async function getInstructorBySlug(slug) {
 
 export async function getAllInstructors() {
   return (await serverGet('/instructors')) || []
-}
-
-/**
- * Any instructor, published or not, as the public page would show it (AD-12), for a
- * signed-in panel account: the visitor's own session cookie is passed on, so the API
- * decides. Null when the visitor may not preview or there is no such instructor.
- */
-export async function getInstructorPreview(slug) {
-  const { cookies } = await import('next/headers')
-  const cookie = (await cookies()).toString()
-  if (!cookie) return null
-  const res = await fetch(`${API_ORIGIN}/api/instructors/admin/preview/${encodeURIComponent(slug)}`, {
-    cache: 'no-store',
-    headers: { Accept: 'application/json', cookie },
-  }).catch(() => null)
-  return res?.ok ? res.json() : null
 }

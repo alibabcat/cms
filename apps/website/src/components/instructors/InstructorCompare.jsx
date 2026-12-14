@@ -2,7 +2,9 @@
 
 import Link from 'next/link'
 import { FiUser, FiX } from 'react-icons/fi'
-import { CLASS_MODE_LABEL, cardImage } from '@/components/instructors/labels.js'
+import { CLASS_MODE_LABEL } from '@/components/instructors/labels.js'
+import TeacherPhoto, { restingImage } from '@/components/instructors/TeacherPhoto.jsx'
+import SeatMeter, { isFull, unavailableLabel } from '@/components/instructors/SeatMeter.jsx'
 
 /**
  * Up to three teachers side by side, from what the admin entered and nothing else:
@@ -11,7 +13,7 @@ import { CLASS_MODE_LABEL, cardImage } from '@/components/instructors/labels.js'
 export default function InstructorCompare({ teachers, soldOut, onRemove, onChoose }) {
   const rows = [
     ['تصویر', (t) => (
-      <span className="ip-cmp-img">{cardImage(t) ? <img src={cardImage(t)} alt={t.name} loading="lazy" /> : <FiUser />}</span>
+      <span className="ip-cmp-img">{restingImage(t) ? <TeacherPhoto teacher={t} alt={t.name} loading="lazy" /> : <FiUser />}</span>
     )],
     ['عنوان', (t) => t.title || '—'],
     ['سابقه بازار', (t) => t.marketExperience || '—'],
@@ -19,6 +21,7 @@ export default function InstructorCompare({ teachers, soldOut, onRemove, onChoos
     ['سبک آموزش', (t) => ((t.styleTraits || []).length ? t.styleTraits.join('، ') : t.teachingStyle || '—')],
     ['زمان کلاس', (t) => t.scheduleText || '—'],
     ['نوع کلاس', (t) => CLASS_MODE_LABEL[t.classMode] || '—'],
+    ['ظرفیت', (t) => (t.seats ? <SeatMeter seats={t.seats} compact /> : '—')],
     ['پروفایل و ویدئو', (t) => <Link href={`/instructors/${t.slug}`}>مشاهده</Link>],
   ]
 
@@ -51,7 +54,9 @@ export default function InstructorCompare({ teachers, soldOut, onRemove, onChoos
                 <th scope="row">انتخاب</th>
                 {teachers.map((t) => (
                   <td key={t.slug}>
-                    <button type="button" className="btn btn-gold btn-matte btn-sm" onClick={() => onChoose(t)}>انتخاب {t.name}</button>
+                    {isFull(t)
+                      ? <button type="button" className="btn btn-gold btn-matte btn-sm" disabled>{unavailableLabel(t)}</button>
+                      : <button type="button" className="btn btn-gold btn-matte btn-sm" onClick={() => onChoose(t)}>انتخاب {t.name}</button>}
                   </td>
                 ))}
               </tr>

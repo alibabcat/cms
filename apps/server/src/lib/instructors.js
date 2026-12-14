@@ -1,14 +1,10 @@
-// «الان وقتشه»: instructors (teachers and the supervising mentor), students and their
-// testimonial videos. Input cleaning for the admin routes, and the shapes the public
-// site is allowed to see: nothing unpublished, and never a student's consent record or
-// a name the student did not agree to show.
+// «الان وقتشه»: the site's own part. Teachers, their classes and capacity are the ERP's
+// (lib/erp-teachers.js reads them); this site keeps students, their testimonial videos
+// and written reviews, attributed by ERP teacher id. Input cleaning for the admin
+// routes, and the shapes the public site may see: nothing unpublished, and never a
+// student's consent record or a name the student did not agree to show.
 
-export const INSTRUCTOR_TYPES = ['TEACHER', 'MENTOR']
-export const CLASS_MODES = ['', 'in_person', 'online', 'hybrid']
 export const STATUSES = ['DRAFT', 'APPROVED', 'PUBLISHED']
-export const SUMMARY_MAX_WORDS = 100
-
-const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const str = (v) => (v == null ? '' : String(v).trim())
 const int = (v, fallback = 0) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.trunc(Number(v)) : fallback)
@@ -19,15 +15,9 @@ export function toList(v) {
   return items.map(str).filter(Boolean)
 }
 
-export function wordCount(text) {
-  return str(text).split(/\s+/).filter(Boolean).length
-}
-
 /** Qualities a video may be offered in, best first. */
 export const QUALITIES = ['2160p', '1440p', '1080p', '720p', '480p', '360p', '240p']
 const MAX_SOURCES = QUALITIES.length
-const MAX_SAMPLES = 6
-const MAX_GALLERY = 24
 
 const rows = (v) => (Array.isArray(v) ? v : [])
 
@@ -50,27 +40,6 @@ export function toSources(v) {
   return { value: value.slice(0, MAX_SOURCES) }
 }
 
-/** «نمونه تدریس» videos: [{ title, videoUrl, coverUrl, sources }]; rows without a video are dropped. */
-export function toSamples(v) {
-  const value = []
-  for (const row of rows(v)) {
-    const videoUrl = str(row?.videoUrl)
-    if (!videoUrl) continue
-    const sources = toSources(row.sources)
-    if (sources.error) return sources
-    value.push({ title: str(row.title), videoUrl, coverUrl: str(row.coverUrl), sources: sources.value })
-  }
-  if (value.length > MAX_SAMPLES) return { error: `حداکثر ${MAX_SAMPLES} ویدئوی نمونه تدریس` }
-  return { value }
-}
-
-/** Gallery images: [{ url, caption }]; rows without an image are dropped. */
-export function toGallery(v) {
-  const value = rows(v).map((row) => ({ url: str(row?.url), caption: str(row?.caption) })).filter((r) => r.url)
-  if (value.length > MAX_GALLERY) return { error: `حداکثر ${MAX_GALLERY} تصویر در گالری` }
-  return { value }
-}
-
 /** Questions and answers: [{ q, a }]; a row without both is dropped. */
 const MAX_FAQS = 20
 export function toFaqs(v) {
@@ -82,84 +51,6 @@ export function toFaqs(v) {
 /** ERP product ids, kept as strings so a numeric and a string id compare equal. */
 function toIds(v) {
   return [...new Set(toList(v).map(String))]
-}
-
-/**
- * The instructor fields an admin may set, cleaned. `partial` (an update) keeps a field
- * the request leaves out. Returns { data } or { error } with a message for the form.
- */
-export function cleanInstructor(body = {}, { partial = false } = {}) {
-  const has = (k) => Object.prototype.hasOwnProperty.call(body, k)
-  const want = (k) => !partial || has(k)
-  const data = {}
-
-  if (want('slug')) {
-    const slug = str(body.slug).toLowerCase()
-    if (!SLUG_RE.test(slug)) return { error: 'نامک فقط حروف انگلیسی کوچک، عدد و خط تیره باشد (مثلاً ali-rezaei)' }
-    data.slug = slug
-  }
-  if (want('name')) {
-    const name = str(body.name)
-    if (!name) return { error: 'نام مدرس الزامی است' }
-    data.name = name
-  }
-  if (want('type')) {
-    const type = str(body.type || 'TEACHER').toUpperCase()
-    if (!INSTRUCTOR_TYPES.includes(type)) return { error: 'نوع مدرس نامعتبر است' }
-    data.type = type
-  }
-  if (want('classMode')) {
-    const mode = str(body.classMode)
-    if (!CLASS_MODES.includes(mode)) return { error: 'نوع برگزاری کلاس نامعتبر است' }
-    data.classMode = mode
-  }
-  if (want('summary')) {
-    const summary = str(body.summary)
-    if (wordCount(summary) > SUMMARY_MAX_WORDS) return { error: `خلاصه رزومه حداکثر ${SUMMARY_MAX_WORDS} کلمه باشد` }
-    data.summary = summary
-  }
-  for (const k of [
-    'title', 'bio', 'journey', 'teachingStyle', 'marketExperience', 'teachingExperience',
-    'portraitUrl', 'cutoutUrl', 'introVideoUrl', 'introVideoCover', 'introVideoCaptions',
-    'scheduleText', 'metaTitle', 'metaDescription', 'ogImage', 'entryClipUrl',
-  ]) {
-    if (want(k)) data[k] = str(body[k])
-  }
-  for (const k of ['styleTraits', 'education', 'achievements']) {
-    if (want(k)) data[k] = toList(body[k])
-  }
-  for (const [k, clean] of [['introVideoSources', toSources], ['teachingSamples', toSamples], ['gallery', toGallery], ['faqs', toFaqs]]) {
-    if (!want(k)) continue
-    const out = clean(body[k])
-    if (out.error) return out
-    data[k] = out.value
-  }
-  if (want('courseIds')) data.courseIds = toIds(body.courseIds)
-  // `published` is not set here: approving and publishing are their own steps (workflowStatus).
-  if (want('sortOrder')) data.sortOrder = int(body.sortOrder)
-
-  // A mentor supervises; they have no class of their own to choose.
-  if (data.type === 'MENTOR') {
-    data.scheduleText = ''
-    data.classMode = ''
-  }
-  return { data }
-}
-
-/**
- * Where an instructor is in the draft → approved → published workflow (AD-13). An
- * admin approves a draft, then publishes it; an unpublished draft that is edited
- * loses its approval (routes/instructors.js), so what goes live is what was approved.
- */
-export function workflowStatus(row) {
-  if (row?.published) return 'PUBLISHED'
-  if (row?.approvedAt) return 'APPROVED'
-  return 'DRAFT'
-}
-
-/** Content fields: changing any of them sends an approved, unpublished draft back to draft. */
-export function touchesContent(data) {
-  return Object.keys(data).some((k) => k !== 'sortOrder')
 }
 
 export function cleanStudent(body = {}, { partial = false } = {}) {
@@ -198,11 +89,8 @@ export function cleanVideo(body = {}, { partial = false } = {}) {
     if (!STATUSES.includes(status)) return { error: 'وضعیت نامعتبر است' }
     data.status = status
   }
-  if (want('instructorId')) {
-    const id = body.instructorId === '' || body.instructorId == null ? null : int(body.instructorId, NaN)
-    if (Number.isNaN(id)) return { error: 'مدرس نامعتبر است' }
-    data.instructorId = id
-  }
+  // The ERP teacher whose profile shows the video; '' leaves it unattributed.
+  if (want('teacherId')) data.teacherId = str(body.teacherId) || null
   for (const k of ['title', 'description', 'coverUrl', 'claimEvidence', 'riskNote']) {
     if (want(k)) data[k] = str(body[k])
   }
@@ -313,7 +201,7 @@ export function publicVideo(video) {
     // The risk note goes public with a claim; the evidence stays with the admin.
     financialClaim: video.financialClaim === true,
     riskNote: video.financialClaim ? str(video.riskNote) : '',
-    instructorId: video.instructorId ?? null,
+    teacherId: video.teacherId ?? null,
     student: {
       // Only with the student's consent; otherwise the card says «دانشجوی دوره».
       name: student.showName ? student.name : '',
@@ -336,9 +224,4 @@ export function publicInstructor(row) {
   if (Array.isArray(videos)) out.videos = publicVideos(videos)
   if (Array.isArray(reviews)) out.reviews = publicReviews(reviews)
   return out
-}
-
-/** Whether an instructor row is shown on the course with this ERP product id. */
-export function teachesCourse(row, courseId) {
-  return toIds(row.courseIds).includes(String(courseId))
 }

@@ -147,6 +147,10 @@ model Order {
   // when the ERP booked it. Paid with a day but no erpBookingAt is retried until it is.
   consultationDay  String?
   erpBookingAt     DateTime?
+  // «الان وقتشه»: the ERP teacher the buyer chose for a course, and their name then. Sent
+  // with the deposit report; the ERP gives the seat only if that class still has one.
+  teacherId        String?
+  teacherName      String      @default("")
   // The buyer's browser (lib/attribution.js on the site): { utm, landingPage, referrer }
   // and the anonymous analytics id, so a payment is credited to the campaign that brought it.
   attribution   Json?
@@ -318,11 +322,11 @@ model CheckoutError {
   @@index([createdAt])
 }
 
-// «الان وقتشه»: the people a course is taught by, managed in /admin/instructors and
-// shown on the course page and at /instructors/<slug>. A TEACHER is one of the
-// instructors a student picks between (card, «انتخاب این مدرس», compare); a MENTOR
-// supervises the course (استاد کیاوش) and is shown apart, never as a choice.
-// Capacity is not kept here: registration and seats stay with the ERP.
+// LEGACY: teachers moved to the ERP (Teacher, ProductTeacher; read through
+// lib/erp-teachers.js). Nothing writes this table any more. It is kept, read only, so the
+// ERP's «انتقال مدرسین از وب‌سایت» can import it (GET /api/instructors/erp-export) and
+// older videos and reviews find their ERP teacher by slug (teacherId backfill).
+// Dropping it needs `db push --accept-data-loss`; do that only once both are done.
 model Instructor {
   id                 Int      @id @default(autoincrement())
   slug               String   @unique
@@ -378,7 +382,9 @@ model Instructor {
 // public only once PUBLISHED. The name shows only with the student's consent.
 model InstructorReview {
   id           Int        @id @default(autoincrement())
-  instructorId Int
+  // The ERP teacher (Teacher.id). `instructorId` is the legacy link, kept for the backfill.
+  teacherId    String?
+  instructorId Int?
   authorName   String
   showName     Boolean    @default(false)
   courseLabel  String     @default("")
@@ -387,9 +393,10 @@ model InstructorReview {
   sortOrder    Int        @default(0)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
-  instructor   Instructor @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+  instructor   Instructor? @relation(fields: [instructorId], references: [id], onDelete: Cascade)
 
   @@index([instructorId])
+  @@index([teacherId])
 }
 
 // Who changed what in the admin panel (AD-16): the actor's name as it was then.
@@ -514,6 +521,8 @@ model Student {
 model StudentVideo {
   id           Int         @id @default(autoincrement())
   studentId    Int
+  // The ERP teacher (Teacher.id) whose profile shows it. `instructorId` is the legacy link, kept for the backfill.
+  teacherId    String?
   instructorId Int?
   title        String      @default("")
   description  String      @default("")
@@ -536,5 +545,6 @@ model StudentVideo {
   instructor   Instructor? @relation(fields: [instructorId], references: [id], onDelete: SetNull)
 
   @@index([instructorId])
+  @@index([teacherId])
   @@index([studentId])
 }

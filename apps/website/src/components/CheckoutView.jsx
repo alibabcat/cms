@@ -5,6 +5,7 @@ import Link from '@/components/HoverPrefetchLink.jsx'
 import { USER_PANEL_ENTRY } from '@/lib/userPanel.js'
 import { useSearchParams } from 'next/navigation'
 import ChosenInstructorNote from '@/components/instructors/ChosenInstructorNote.jsx'
+import { readChoice } from '@/components/instructors/labels.js'
 import { api, toman, depositWords, announceAuthChange, clearSession } from '@/lib/api.js'
 import { formatEventDate, isClosed, isSoldOutNow, NEWCOMERS_NOTICE } from '@/lib/events.js'
 import {
@@ -364,9 +365,13 @@ export default function CheckoutView({ events = [] }) {
     setError('')
     setLoading(true)
     try {
+      // «الان وقتشه»: the teacher chosen on the course page (the link's, else the one remembered
+      // for this course). The server refuses it when that class filled up; the ERP seats it on payment.
+      const saved = readChoice()
+      const teacherSlug = params.get('instructor') || (saved && String(saved.courseId) === String(courseOffer?.course?.id) ? saved.slug : '')
       const res = await api.post('/orders', {
         ...form,
-        items: [event ? { eventId: event.id } : { erpProductId: courseOffer.course.id, ...(course.preRegistration ? { consultationDay } : {}) }],
+        items: [event ? { eventId: event.id } : { erpProductId: courseOffer.course.id, ...(course.preRegistration ? { consultationDay } : {}), ...(teacherSlug ? { teacherSlug } : {}) }],
         couponCode: coupon?.code,
         // The campaign that brought the buyer, so the payment is credited to it.
         attribution: getAttribution(),

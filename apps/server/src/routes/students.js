@@ -5,6 +5,7 @@ import { cleanStudent, cleanVideo, publicVideos, videoPublishBlocker } from '../
 import { audit, changedFields } from '../lib/audit.js'
 import { canPublish } from '../lib/roles.js'
 import { toCsv, sendCsv } from '../lib/csv.js'
+import { erpTeachers } from '../lib/erp-teachers.js'
 
 // Students and their testimonial videos: admin CRUD behind /admin/students, and one
 // public read of published videos. A video is public only when it and its student are
@@ -37,10 +38,16 @@ function notFound(res, e, what) {
 
 // ---------- Public ----------
 
-// Published videos; `?instructor=<id>` keeps one instructor's.
+/** ERP teacher id → name, for the panel; empty when the ERP cannot be asked. */
+async function teacherNames() {
+  const rows = await erpTeachers().catch(() => [])
+  return new Map(rows.map((t) => [t.id, t.name]))
+}
+
+// Published videos; `?instructor=<ERP teacher id>` keeps one teacher's.
 router.get('/videos', async (req, res) => {
   const where = { status: 'PUBLISHED', student: { status: 'PUBLISHED' } }
-  if (req.query.instructor) where.instructorId = Number(req.query.instructor)
+  if (req.query.instructor) where.teacherId = String(req.query.instructor)
   const rows = await prisma.studentVideo.findMany({ where, include: { student: true } })
   res.json(publicVideos(rows))
 })
@@ -50,17 +57,19 @@ router.get('/videos', async (req, res) => {
 router.get('/admin/all', ...editors, async (req, res) => {
   const rows = await prisma.student.findMany({
     orderBy: [{ sortOrder: 'asc' }, { id: 'desc' }],
-    include: { videos: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { instructor: { select: { id: true, name: true } } } } },
+    include: { videos: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] } },
   })
-  res.json(rows)
+  const names = await teacherNames()
+  res.json(rows.map((s) => ({ ...s, videos: s.videos.map((v) => ({ ...v, instructor: v.teacherId ? { id: v.teacherId, name: names.get(v.teacherId) || 'مدرس غیرفعال' } : null })) })))
 })
 
 // Without the consent notes: they stay in the panel (TC-11).
 router.get('/admin/export', authRequired, adminOnly, async (req, res) => {
   const rows = await prisma.studentVideo.findMany({
     orderBy: [{ studentId: 'asc' }, { sortOrder: 'asc' }, { id: 'asc' }],
-    include: { student: true, instructor: { select: { name: true } } },
+    include: { student: true },
   })
+  const names = await teacherNames()
   const STATUS = { DRAFT: 'پیش‌نویس', APPROVED: 'تأیید شده', PUBLISHED: 'منتشر شده' }
   await audit(req, 'student.export', 'student', '', `${rows.length} ویدئو`)
   sendCsv(res, 'student-videos', toCsv([
@@ -70,7 +79,7 @@ router.get('/admin/export', authRequired, adminOnly, async (req, res) => {
     ['زمان شرکت', (v) => v.student.attendedAt],
     ['وضعیت دانشجو', (v) => STATUS[v.student.status] || v.student.status],
     ['عنوان ویدئو', (v) => v.title],
-    ['مدرس', (v) => v.instructor?.name || ''],
+    ['مدرس', (v) => (v.teacherId ? names.get(v.teacherId) || v.teacherId : '')],
     ['مدت (ثانیه)', (v) => v.durationSec ?? ''],
     ['ادعای مالی', (v) => (v.financialClaim ? 'بله' : 'خیر')],
     ['شاخص', (v) => (v.featured ? 'بله' : 'خیر')],

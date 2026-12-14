@@ -313,3 +313,18 @@
 .pf-consult .btn { align-self: flex-start; }
 .pf-consult-error { color: var(--danger, #e5484d); font-size: 13px; }
 .pf-consult-done { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--green); font-weight: 700; }
+
+/* Class capacity from the ERP (SeatMeter.jsx): real numbers, gold fill; a full class goes quiet, never alarming. */
+.ip-seats { display: grid; gap: 6px; margin-top: 14px; max-width: 360px; }
+.ip-seats.is-compact { margin-top: 0; gap: 4px; }
+.ip-seats-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--text); }
+.ip-seats-label svg { color: var(--gold); }
+.ip-seats-note { font-size: 12px; color: var(--muted); }
+.ip-seats-bar { display: block; height: 6px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--border); overflow: hidden; }
+.ip-seats-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--gold-grad, var(--gold)); transition: width .6s cubic-bezier(.16, 1, .3, 1); }
+.ip-seats.is-full .ip-seats-label, .ip-seats.is-full .ip-seats-label svg { color: var(--red, #c2413b); }
+.ip-seats.is-full .ip-seats-bar > span { background: color-mix(in srgb, var(--muted) 55%, transparent); }
+.ip-card.is-full .ip-card-img img { filter: grayscale(.85); opacity: .7; }
+.ip-card-full { position: absolute; top: 12px; inset-inline-end: 12px; font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+  background: var(--card); color: var(--red, #c2413b); border: 1px solid color-mix(in srgb, var(--red, #c2413b) 45%, transparent); }
+@media (prefers-reduced-motion: reduce) { .ip-seats-bar > span { transition: none; } }

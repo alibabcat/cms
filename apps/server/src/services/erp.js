@@ -83,6 +83,23 @@ export async function erpCourse(productId) {
 }
 
 /**
+ * The «الان وقتشه» teacher a buyer chose for a course (by slug), or null when they chose
+ * none: choosing is optional. Refused when the course does not offer that teacher, or their
+ * class is full (CM-06): the buyer is told before anything is issued. The seat itself is
+ * taken only by the ERP, when the deposit is confirmed (RF-05), so a class that fills while
+ * the buyer pays still sells no extra seat.
+ */
+export function chosenTeacher(course, slug) {
+  const wanted = typeof slug === 'string' ? slug.trim().toLowerCase() : ''
+  if (!wanted) return null
+  const teacher = (course?.teachers || []).find((t) => t.slug === wanted && t.type !== 'MENTOR')
+  if (!teacher) throw new UpstreamError('مدرس انتخاب‌شده برای این دوره در دسترس نیست؛ مدرس دیگری انتخاب کنید', 400)
+  if (teacher.seats?.full) throw new UpstreamError(`ظرفیت کلاس «${teacher.name}» تکمیل شده است؛ مدرس دیگری انتخاب کنید`, 409)
+  if (teacher.seats?.closed) throw new UpstreamError(`ثبت‌نام کلاس «${teacher.name}» فعلاً بسته است؛ مدرس دیگری انتخاب کنید`, 409)
+  return { id: teacher.id, name: teacher.name }
+}
+
+/**
  * The plan a registration goes on, since the buyer picks none: the course's one-payment
  * plan (no prepayment, no installments), else its first; staff can change it in the CRM.
  */
@@ -224,7 +241,7 @@ export async function reportDeposit(order) {
     const result = await json(`${ERP_API_URL}/website/deposit-payments`, {
       method: 'POST',
       headers: { authorization: `Bearer ${ERP_WEBSITE_PAYMENT_TOKEN}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ proformaId: order.proformaId, amount: order.total, trackId: Number(order.trackId) }),
+      body: JSON.stringify({ proformaId: order.proformaId, amount: order.total, trackId: Number(order.trackId), ...(order.teacherId ? { teacherId: order.teacherId } : {}) }),
     }, 'ERP')
     return prisma.order.update({
       where: { id: order.id },

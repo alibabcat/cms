@@ -10,7 +10,7 @@ import { seatCounts, lockSeats } from '../lib/seats.js'
 import { checkNewcomer } from '../lib/newcomers.js'
 import { registrationsOf } from '../lib/registrations.js'
 import { isValidNationalCode } from '../lib/validators.js'
-import { issueProforma, erpCourse, reportDeposit, openGatheringCase, openPreRegistrationCase, consultationDays, gatheringDiscount, defaultPlan, buyerProfile, UpstreamError } from '../services/erp.js'
+import { issueProforma, erpCourse, chosenTeacher, reportDeposit, openGatheringCase, openPreRegistrationCase, consultationDays, gatheringDiscount, defaultPlan, buyerProfile, UpstreamError } from '../services/erp.js'
 import { withIdentity } from '../lib/sso-account.js'
 import { logCheckoutError, logFailures } from '../lib/checkout-log.js'
 import { getClientIp } from '../middleware/auth.js'
@@ -128,11 +128,14 @@ export async function chargeOrder(res, order, appliedCoupon) {
  * بیعانه (deposit) through Zibal when defined (> 0), or completes with total 0 when
  * none is set. Throws UpstreamError with what to tell the buyer.
  */
-export async function createCourseRegistration(user, fields, { erpProductId, consultationDay }) {
+export async function createCourseRegistration(user, fields, { erpProductId, consultationDay, teacherSlug }) {
   if (typeof erpProductId !== 'string') throw new UpstreamError('دوره مشخص نیست', 400)
   const course = await erpCourse(erpProductId)
   if (!course) throw new UpstreamError('دوره یافت نشد', 404)
   if (course.salesEnded) throw new UpstreamError(`مهلت ثبت‌نام «${course.name}» به پایان رسیده است`, 400)
+  // «الان وقتشه»: the chosen teacher, refused here when their class is already full.
+  const teacher = chosenTeacher(course, teacherSlug)
+  if (teacher) fields = { ...fields, teacherId: teacher.id, teacherName: teacher.name }
   if (course.preRegistration) return createPreRegistrationOrder(user, fields, course, consultationDay)
   const plan = defaultPlan(course.plans)
   if (!plan) throw new UpstreamError('ثبت‌نام این دوره هنوز باز نشده است', 400)
@@ -257,9 +260,9 @@ router.get('/erp-deposits', async (req, res) => {
   const orders = await prisma.order.findMany({
     where: { status: 'PAID', proformaId: { not: null }, trackId: { not: null } },
     orderBy: { paidAt: 'asc' },
-    select: { id: true, proformaId: true, total: true, trackId: true, paidAt: true },
+    select: { id: true, proformaId: true, total: true, trackId: true, paidAt: true, teacherId: true },
   })
-  res.json({ data: orders.map((o) => ({ orderId: o.id, proformaId: o.proformaId, amount: o.total, trackId: Number(o.trackId), paidAt: o.paidAt })) })
+  res.json({ data: orders.map((o) => ({ orderId: o.id, proformaId: o.proformaId, amount: o.total, trackId: Number(o.trackId), paidAt: o.paidAt, teacherId: o.teacherId || null })) })
 })
 
 // ---------- A discount code at checkout ----------
@@ -361,7 +364,7 @@ async function createOrder(req, res) {
         ...tracking,
       }
       // Charges the بیعانه via Zibal when > 0, or marks done without the gateway when 0. A pre-registration pays its fixed deposit.
-      return await chargeOrder(res, await createCourseRegistration(user, fields, { ...courseItem, consultationDay: courseItem.consultationDay ?? req.body?.consultationDay }), null)
+      return await chargeOrder(res, await createCourseRegistration(user, fields, { ...courseItem, consultationDay: courseItem.consultationDay ?? req.body?.consultationDay, teacherSlug: courseItem.teacherSlug ?? req.body?.teacherSlug }), null)
     } catch (e) {
       if (e instanceof UpstreamError) return res.status(e.status).json({ message: e.message })
       // Express 4 does not catch a rejected async handler, so answer here.

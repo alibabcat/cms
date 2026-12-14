@@ -1,12 +1,13 @@
-/** lib/instructors.js and the media check in routes/uploads.js: what the public site may see, and admin input. Run: npm test (apps/server) */
+/** lib/instructors.js, lib/erp-teachers.js and the media check in routes/uploads.js: what the public site may see, and admin input. Run: npm test (apps/server) */
 process.env.JWT_SECRET ||= 'test'
 const { test } = await import('node:test')
 const assert = (await import('node:assert/strict')).default
 const lib = await import('../src/lib/instructors.js')
 const { mediaMatches } = await import('../src/routes/uploads.js')
+const teachers = await import('../src/lib/erp-teachers.js')
 
 const student = (over = {}) => ({ id: 1, name: 'سارا', photoUrl: '/uploads/s.jpg', showName: false, courseLabel: 'فراوانی', attendedAt: '۱۴۰۴', consentNote: 'پرونده ۱۲', status: 'PUBLISHED', ...over })
-const video = (over = {}) => ({ id: 1, title: 't', description: '', videoUrl: '/uploads/v.mp4', coverUrl: '', durationSec: 60, featured: false, sortOrder: 0, status: 'PUBLISHED', instructorId: 3, student: student(), ...over })
+const video = (over = {}) => ({ id: 1, title: 't', description: '', videoUrl: '/uploads/v.mp4', coverUrl: '', durationSec: 60, featured: false, sortOrder: 0, status: 'PUBLISHED', teacherId: 't-3', student: student(), ...over })
 
 test('a student name and photo are public only with consent; the consent note never is', () => {
   const hidden = lib.publicVideo(video())
@@ -30,27 +31,12 @@ test('the public instructor drops admin fields and filters its videos', () => {
   assert.equal('createdAt' in out, false)
   assert.deepEqual(out.courseIds, ['12'])
   assert.equal(out.videos.length, 1)
-  assert.equal(lib.teachesCourse({ courseIds: ['12'] }, 12), true)
-  assert.equal(lib.teachesCourse({ courseIds: ['12'] }, 13), false)
-})
-
-test('instructor input: slug format, required name, summary word limit, mentor has no class', () => {
-  assert.match(lib.cleanInstructor({ slug: 'Ali Rezaei', name: 'x' }).error, /نامک/)
-  assert.match(lib.cleanInstructor({ slug: 'ali', name: ' ' }).error, /نام/)
-  assert.match(lib.cleanInstructor({ slug: 'ali', name: 'x', summary: 'واژه '.repeat(101) }).error, /۱۰۰|100/)
-  const { data } = lib.cleanInstructor({ slug: 'kiawosch', name: 'استاد کیاوش', type: 'mentor', scheduleText: 'شنبه', classMode: 'online', education: 'الف\n\nب', courseIds: '12\n12' })
-  assert.equal(data.type, 'MENTOR')
-  assert.equal(data.scheduleText, '')
-  assert.equal(data.classMode, '')
-  assert.deepEqual(data.education, ['الف', 'ب'])
-  assert.deepEqual(data.courseIds, ['12'])
-  // Publishing is its own step (POST /instructors/:id/workflow), never part of an edit.
-  assert.equal('published' in data, false)
+  assert.equal(out.videos[0].teacherId, 't-3')
 })
 
 test('a partial update only touches the fields sent', () => {
-  assert.deepEqual(lib.cleanInstructor({ sortOrder: '3', published: true }, { partial: true }).data, { sortOrder: 3 })
-  assert.deepEqual(lib.cleanVideo({ instructorId: '' }, { partial: true }).data, { instructorId: null })
+  assert.deepEqual(lib.cleanVideo({ teacherId: '' }, { partial: true }).data, { teacherId: null })
+  assert.deepEqual(lib.cleanVideo({ teacherId: ' t-1 ' }, { partial: true }).data, { teacherId: 't-1' })
   assert.match(lib.cleanVideo({ status: 'LIVE', videoUrl: 'x' }).error, /وضعیت/)
 })
 
@@ -79,41 +65,11 @@ test('video qualities: one per known quality, best first, empty rows dropped', (
   assert.deepEqual(lib.toSources(undefined).value, [])
 })
 
-test('teaching samples and gallery are cleaned with the instructor', () => {
-  const { data, error } = lib.cleanInstructor(
-    {
-      teachingSamples: [{ title: 'جلسه ۱', videoUrl: '/uploads/s.mp4', sources: [{ quality: '720p', url: '/uploads/s-720.mp4' }] }, { title: 'بدون ویدئو' }],
-      gallery: [{ url: '/uploads/g.jpg', caption: 'کلاس' }, { caption: 'بدون تصویر' }],
-      introVideoSources: [{ quality: '360p', url: '/uploads/i-360.mp4' }],
-    },
-    { partial: true },
-  )
-  assert.equal(error, undefined)
-  assert.deepEqual(data.teachingSamples, [{ title: 'جلسه ۱', videoUrl: '/uploads/s.mp4', coverUrl: '', sources: [{ quality: '720p', url: '/uploads/s-720.mp4' }] }])
-  assert.deepEqual(data.gallery, [{ url: '/uploads/g.jpg', caption: 'کلاس' }])
-  assert.deepEqual(data.introVideoSources, [{ quality: '360p', url: '/uploads/i-360.mp4' }])
-  assert.match(lib.cleanInstructor({ teachingSamples: [{ videoUrl: '/a', sources: [{ quality: 'hd', url: '/b' }] }] }, { partial: true }).error, /کیفیت/)
-})
-
 test('a public video carries its qualities', () => {
   const v = lib.publicVideo(video({ sources: [{ quality: '720p', url: '/uploads/v-720.mp4' }] }))
   assert.deepEqual(v.sources, [{ quality: '720p', url: '/uploads/v-720.mp4' }])
   assert.deepEqual(lib.publicVideo(video()).sources, [])
   assert.deepEqual(lib.cleanVideo({ sources: [{ quality: '480p', url: '/x' }] }, { partial: true }).data, { sources: [{ quality: '480p', url: '/x' }] })
-})
-
-test('the workflow: draft, then approved, then published; only content edits clear an approval', () => {
-  assert.equal(lib.workflowStatus({}), 'DRAFT')
-  assert.equal(lib.workflowStatus({ approvedAt: new Date() }), 'APPROVED')
-  assert.equal(lib.workflowStatus({ published: true, approvedAt: null }), 'PUBLISHED')
-  assert.equal(lib.touchesContent({ sortOrder: 2 }), false)
-  assert.equal(lib.touchesContent({ bio: 'x' }), true)
-})
-
-test('FAQs and the entry clip are cleaned with the instructor', () => {
-  const { data } = lib.cleanInstructor({ faqs: [{ q: 'کلاس کی است؟', a: 'شنبه‌ها' }, { q: 'بدون پاسخ' }], entryClipUrl: ' /uploads/c.mp4 ' }, { partial: true })
-  assert.deepEqual(data.faqs, [{ q: 'کلاس کی است؟', a: 'شنبه‌ها' }])
-  assert.equal(data.entryClipUrl, '/uploads/c.mp4')
 })
 
 test('a video with a financial claim needs evidence and a risk note; none may promise profit', () => {
@@ -153,4 +109,56 @@ test('display order: mentors first; rotate shifts the teachers one place a day',
   assert.deepEqual(lib.displayOrder(rows).map((r) => r.id), [9, 1, 2, 3])
   assert.deepEqual(lib.displayOrder(rows, { rotate: true, day: 1 }).map((r) => r.id), [9, 2, 3, 1])
   assert.deepEqual(lib.displayOrder(rows, { rotate: true, day: 3 }).map((r) => r.id), [9, 1, 2, 3])
+})
+
+// ---------- Teachers from the ERP (lib/erp-teachers.js) ----------
+
+const erpTeacher = (over = {}) => ({
+  id: 'uuid-ali', slug: 'ali', type: 'TEACHER', name: 'علی', sortOrder: 0,
+  portraitUrl: '/api/public/product-images/a.jpg', poseUrl: '/api/public/product-images/pose.png', transitionGifUrl: '/api/public/product-images/move.gif',
+  cutoutUrl: '/uploads/old-cutout.png', introVideoCover: '', ogImage: '',
+  gallery: [{ url: '/api/public/product-images/g.jpg', caption: '' }], teachingSamples: [], faqs: [],
+  courses: [
+    { productId: 'p1', classMode: 'online', scheduleText: 'شنبه', sortOrder: 1, seats: { capacity: 35, taken: 35, remaining: 0, full: true } },
+    { productId: 'p2', classMode: 'in_person', scheduleText: 'یکشنبه', sortOrder: 0, seats: { capacity: 35, taken: 1, remaining: 34, full: false } },
+  ],
+  ...over,
+})
+
+test('an ERP teacher reads like the old rows: ERP pictures through /erp-media, old uploads untouched', () => {
+  const row = teachers.toInstructorRow(erpTeacher())
+  assert.equal(row.portraitUrl, '/erp-media/api/public/product-images/a.jpg')
+  assert.equal(row.cutoutUrl, '/uploads/old-cutout.png')
+  assert.equal(row.poseUrl, '/erp-media/api/public/product-images/pose.png')
+  assert.equal(row.transitionGifUrl, '/erp-media/api/public/product-images/move.gif')
+  assert.equal(row.gallery[0].url, '/erp-media/api/public/product-images/g.jpg')
+  assert.deepEqual(row.courseIds, ['p1', 'p2'])
+})
+
+test('a course lineup carries that course\'s class and seats; a full class says so', () => {
+  const rows = [teachers.toInstructorRow(erpTeacher()), teachers.toInstructorRow(erpTeacher({ id: 'm', slug: 'kia', type: 'MENTOR', courses: [{ productId: 'p1', seats: null, classMode: '', scheduleText: '' }] }))]
+  const p1 = teachers.forCourse(rows, 'p1')
+  assert.deepEqual(p1.map((r) => r.slug), ['kia', 'ali'])
+  assert.equal(p1[1].seats.full, true)
+  assert.equal(p1[1].scheduleText, 'شنبه')
+  const p2 = teachers.forCourse(rows, 'p2')
+  assert.deepEqual(p2.map((r) => r.slug), ['ali'])
+  assert.equal(p2[0].seats.remaining, 34)
+  assert.deepEqual(teachers.forCourse(rows, 'p9'), [])
+})
+
+test('the ERP down: the last list stands; with none, it throws', async () => {
+  teachers.resetTeacherCache()
+  const realFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async () => { throw new Error('ECONNREFUSED') }
+    await assert.rejects(teachers.erpTeachers({ fresh: true }))
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ data: [erpTeacher()] }) })
+    assert.equal((await teachers.erpTeachers({ fresh: true }))[0].slug, 'ali')
+    globalThis.fetch = async () => ({ ok: false, status: 502, json: async () => ({}) })
+    assert.equal((await teachers.erpTeachers({ fresh: true }))[0].slug, 'ali')
+  } finally {
+    globalThis.fetch = realFetch
+    teachers.resetTeacherCache()
+  }
 })

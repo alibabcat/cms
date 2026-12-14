@@ -6,8 +6,9 @@ import { trackOnce } from '@/lib/track.js'
 import '@/components/instructors/instructors.css'
 
 /**
- * At checkout: the teacher picked on the course page, as a reminder. It is not part of
- * the order and reserves nothing; the choice can still change until registration.
+ * At checkout: the teacher picked on the course page. It goes with the order, but reserves
+ * nothing: the ERP gives the seat only once the deposit is confirmed, and the choice can
+ * still change until then.
  * Also the funnel's «ورود به فرم ثبت‌نام» step, recorded with the teacher when there is one.
  */
 export default function ChosenInstructorNote({ courseId, slug }) {

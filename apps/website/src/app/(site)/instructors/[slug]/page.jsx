@@ -21,9 +21,8 @@ import {
   FiHelpCircle,
   FiMessageCircle,
   FiPhoneCall,
-  FiEye,
 } from 'react-icons/fi'
-import { getInstructorBySlug, getInstructorPreview, getCourseInstructors } from '@/lib/instructors.js'
+import { getInstructorBySlug, getCourseInstructors } from '@/lib/instructors.js'
 import { getCourses } from '@/lib/courses.js'
 import VideoPlayer from '@/components/VideoPlayer.jsx'
 import ChooseInstructorButton from '@/components/instructors/ChooseInstructorButton.jsx'
@@ -31,11 +30,14 @@ import CopyLinkButton from '@/components/instructors/CopyLinkButton.jsx'
 import AddToCompareButton from '@/components/instructors/AddToCompareButton.jsx'
 import ConsultRequestForm from '@/components/instructors/ConsultRequestForm.jsx'
 import ProfileTracker from '@/components/instructors/ProfileTracker.jsx'
+import SeatMeter from '@/components/instructors/SeatMeter.jsx'
 import { CLASS_MODE_LABEL, cardImage, formatDuration } from '@/components/instructors/labels.js'
+import TeacherPhoto from '@/components/instructors/TeacherPhoto.jsx'
 import '@/components/instructors/instructors.css'
 
-// One «الان وقتشه» instructor, from /admin/instructors. Rendered per request like the
-// rest of the site; only a published instructor and published student videos show.
+// One «الان وقتشه» instructor: the profile, class and capacity from the ERP (catalog →
+// «مدیریت مدرسین»), the student videos and reviews from this site. Rendered per request
+// like the rest of the site; only an active teacher and published videos show.
 // Laid out as the wireframe's «پروفایل اختصاصی» (03): back to the picker; portrait,
 // name, summary and the choose button; the intro video; bio, resume and awards; teaching
 // sample and gallery; this teacher's student videos; the class schedule; and the choose
@@ -45,35 +47,36 @@ const SITE_URL = process.env.SITE_URL || 'http://localhost:4630'
 const absolute = (url) => (!url ? undefined : /^https?:\/\//.test(url) ? url : `${SITE_URL}${url.startsWith('/') ? '' : '/'}${url}`)
 const fa = (n) => Number(n || 0).toLocaleString('fa-IR')
 
-/** The course this instructor's choose button registers for: the first one still on sale. */
-async function courseFor(instructor) {
+/**
+ * The course this instructor's choose button registers for: the first one on sale where
+ * their class still has a seat, else the first on sale, else the first. `?course=<slug>`
+ * (from a course page) keeps that course when they teach it.
+ */
+async function courseFor(instructor, wantedSlug) {
   if (!instructor.courseIds?.length) return null
   const courses = await getCourses({ sort: 'oldest' }).catch(() => [])
   const linked = courses.filter((c) => instructor.courseIds.includes(String(c.id)))
-  return linked.find((c) => !c.soldOut) || linked[0] || null
+  const seatsOn = (c) => instructor.courses?.find((x) => String(x.productId) === String(c.id))?.seats
+  return linked.find((c) => c.slug === wantedSlug)
+    || linked.find((c) => !c.soldOut && !seatsOn(c)?.full && !seatsOn(c)?.closed)
+    || linked.find((c) => !c.soldOut)
+    || linked[0] || null
 }
 
-/**
- * The instructor the page shows. `?preview=1` from the panel (AD-12) shows any
- * instructor, published or not, to a signed-in panel account; anyone else gets the
- * public page, as if the parameter were not there.
- */
-async function load(slug, searchParams) {
-  const wantsPreview = (await searchParams)?.preview === '1'
-  if (wantsPreview) {
-    const preview = await getInstructorPreview(slug)
-    if (preview) return { instructor: preview, preview: true }
-  }
+/** The instructor with that course's class (schedule, type, seats) in place of their first course's. */
+function withClassOf(instructor, course) {
+  const cls = course && instructor.courses?.find((c) => String(c.productId) === String(course.id))
+  return cls ? { ...instructor, scheduleText: cls.scheduleText, classMode: cls.classMode, seats: cls.seats } : instructor
+}
+
+async function load(slug) {
   return { instructor: await getInstructorBySlug(slug), preview: false }
 }
 
-const STATUS_LABEL = { DRAFT: 'پیش‌نویس', APPROVED: 'تأییدشده، منتشرنشده', PUBLISHED: 'منتشر شده' }
-
 export async function generateMetadata({ params, searchParams }) {
   const { slug } = await params
-  const { instructor: i, preview } = await load(slug, searchParams)
+  const { instructor: i } = await load(slug)
   if (!i) return { title: 'مدرس یافت نشد' }
-  if (preview) return { title: `پیش‌نمایش: ${i.name}`, robots: { index: false, follow: false } }
   const title = i.metaTitle || (i.title ? `${i.name} | ${i.title}` : i.name)
   const description = i.metaDescription || i.summary || undefined
   const image = i.ogImage || i.portraitUrl
@@ -122,9 +125,10 @@ function PersonCard({ person, label }) {
 
 export default async function InstructorPage({ params, searchParams }) {
   const { slug } = await params
-  const { instructor, preview } = await load(slug, searchParams)
-  if (!instructor) notFound()
-  const course = await courseFor(instructor)
+  const { instructor: found, preview } = await load(slug)
+  if (!found) notFound()
+  const course = await courseFor(found, (await searchParams)?.course)
+  const instructor = withClassOf(found, course)
   const isTeacher = instructor.type === 'TEACHER'
   const videos = instructor.videos || []
   const samples = Array.isArray(instructor.teachingSamples) ? instructor.teachingSamples : []
@@ -178,11 +182,6 @@ export default async function InstructorPage({ params, searchParams }) {
     <div className="pf">
       {!preview && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />}
       <ProfileTracker instructor={instructor.slug} courseId={course?.id} preview={preview} />
-      {preview && (
-        <div className="pf-preview-bar" role="status">
-          <FiEye /> پیش‌نمایش پنل مدیریت — وضعیت: <strong>{STATUS_LABEL[instructor.status] || instructor.status}</strong>. این نسخه برای عموم نمایش داده نمی‌شود مگر منتشر شده باشد.
-        </div>
-      )}
 
       {/* Back to the picker; portrait, name, summary and the choose button */}
       <header className={`pf-hero${isTeacher ? '' : ' is-mentor'}`}>
@@ -195,7 +194,7 @@ export default async function InstructorPage({ params, searchParams }) {
           <div className="pf-hero-grid">
             <div className="pf-portrait">
               <div className="pf-portrait-frame">
-                {portrait ? <img src={portrait} alt={`تصویر ${instructor.name}`} /> : <span className="pf-portrait-empty"><FiUser /></span>}
+                {portrait ? <TeacherPhoto teacher={instructor} image={portrait} alt={`تصویر ${instructor.name}`} /> : <span className="pf-portrait-empty"><FiUser /></span>}
               </div>
               <span className="pf-portrait-tag">{isTeacher ? <><FiAward /> مدرس منتخب</> : <><FiShield /> ناظر آموزشی</>}</span>
             </div>
@@ -210,6 +209,7 @@ export default async function InstructorPage({ params, searchParams }) {
               {instructor.styleTraits?.length > 0 && (
                 <ul className="pf-traits" aria-label="سبک تدریس">{instructor.styleTraits.map((t) => <li key={t}>{t}</li>)}</ul>
               )}
+              {isTeacher && course && !course.soldOut && <SeatMeter seats={instructor.seats} />}
               <div className="pf-hero-cta">
                 {isTeacher ? (
                   <ChooseInstructorButton course={course} instructor={instructor} label="انتخاب این مدرس" />
@@ -220,7 +220,7 @@ export default async function InstructorPage({ params, searchParams }) {
                     </Link>
                   )
                 )}
-                {isTeacher && course && !course.soldOut && <AddToCompareButton courseId={course.id} slug={instructor.slug} />}
+                {isTeacher && course && !course.soldOut && !instructor.seats?.full && !instructor.seats?.closed && <AddToCompareButton courseId={course.id} slug={instructor.slug} />}
                 <CopyLinkButton className="btn btn-outline" />
               </div>
             </div>

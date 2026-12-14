@@ -40,7 +40,7 @@ export default function InstructorReviews({ instructorId }) {
 
   async function save() {
     // The status moves only with the publish buttons; an editor's save leaves it to the server.
-    const { id, instructorId: _i, createdAt, updatedAt, status, ...body } = editing
+    const { id, instructorId: _i, teacherId: _t, createdAt, updatedAt, status, ...body } = editing
     if (await run(() => (id ? api.put(`/instructors/reviews/${id}`, body) : api.post(`/instructors/${instructorId}/reviews`, body)))) setEditing(null)
   }
 

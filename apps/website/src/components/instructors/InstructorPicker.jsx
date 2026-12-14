@@ -6,6 +6,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { FiUser, FiCheck, FiColumns, FiHeart, FiX, FiCalendar, FiMapPin, FiArrowLeft, FiAward, FiVolume2, FiVolumeX, FiZap, FiZapOff } from 'react-icons/fi'
 import { CLASS_MODE_LABEL, cardImage, saveChoice, COMPARE_MAX, compareKey as compareKeyOf, PICKER_DEFAULTS } from '@/components/instructors/labels.js'
 import InstructorCompare from '@/components/instructors/InstructorCompare.jsx'
+import SeatMeter, { isFull, unavailableLabel } from '@/components/instructors/SeatMeter.jsx'
+import TeacherPhoto, { restingImage } from '@/components/instructors/TeacherPhoto.jsx'
 import { track, trackOnce } from '@/lib/track.js'
 import '@/components/instructors/instructors.css'
 
@@ -54,7 +56,9 @@ function writeJson(storage, key, value) {
  *
  * Touching a card only changes the preview. «انتخاب این مدرس» shows the choice card
  * («در انتظار تکمیل ثبت‌نام») and then hands over to the course's existing
- * registration: nothing here books a seat or changes capacity, which stay with the ERP.
+ * registration: nothing here books a seat. Each teacher's class capacity is the ERP's
+ * (`seats`); a full class stays browsable but cannot be chosen (GM-16, CM-06), and the
+ * ERP takes the seat only once the deposit is confirmed.
  * The supervising mentor is shown apart and is never a choice.
  *
  * `settings` come from /admin/settings (AD-11): the texts, whether there are effects at
@@ -176,6 +180,7 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
   }
 
   function choose(t) {
+    if (isFull(t)) return
     saveChoice({ courseId, courseTitle: course.title, slug: t.slug, name: t.name })
     track('instructor_choose', { courseId, instructor: t.slug })
     setChosen(t)
@@ -229,8 +234,9 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
           <div className="ip-portrait">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div key={teacher.slug} className="ip-portrait-inner" {...anim}>
-                {cardImage(teacher) ? (
-                  <img src={cardImage(teacher)} alt={`تصویر ${teacher.name}`} />
+                {restingImage(teacher) ? (
+                  // The chosen teacher moves into their pose (the ERP's transition GIF), once.
+                  <TeacherPhoto teacher={teacher} alt={`تصویر ${teacher.name}`} play />
                 ) : (
                   <span className="ip-portrait-empty"><FiUser /></span>
                 )}
@@ -269,18 +275,21 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
                   {teacher.scheduleText && <span><FiCalendar /> {teacher.scheduleText}</span>}
                   {CLASS_MODE_LABEL[teacher.classMode] && <span><FiMapPin /> {CLASS_MODE_LABEL[teacher.classMode]}</span>}
                 </div>
+                <SeatMeter seats={teacher.seats} />
               </motion.div>
             </AnimatePresence>
 
             <div className="ip-actions">
               {course.soldOut ? (
                 <button type="button" className="btn btn-gold btn-matte" disabled>{course.closedLabel}</button>
+              ) : isFull(teacher) ? (
+                <button type="button" className="btn btn-gold btn-matte" disabled>{unavailableLabel(teacher)}</button>
               ) : (
                 <button type="button" className="btn btn-gold btn-matte" onClick={() => choose(teacher)}>
                   <FiCheck /> انتخاب این مدرس
                 </button>
               )}
-              <Link href={`/instructors/${teacher.slug}`} className="btn btn-outline">
+              <Link href={`/instructors/${teacher.slug}?course=${encodeURIComponent(course.slug)}`} className="btn btn-outline">
                 مشاهده پروفایل و ویدئو <FiArrowLeft />
               </Link>
               <button
@@ -314,11 +323,13 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
               role="option"
               aria-selected={i === active}
               tabIndex={i === active ? 0 : -1}
-              className={`ip-card${i === active ? ' is-active' : ''}`}
+              className={`ip-card${i === active ? ' is-active' : ''}${isFull(t) ? ' is-full' : ''}`}
+              aria-label={isFull(t) ? `${t.name} — ${unavailableLabel(t)}` : undefined}
               onClick={() => select(i)}
             >
+              {isFull(t) && <span className="ip-card-full" aria-hidden="true">{t.seats.full ? 'تکمیل' : 'ثبت‌نام بسته'}</span>}
               <span className="ip-card-img">
-                {cardImage(t) ? <img src={cardImage(t)} alt="" loading="lazy" /> : <FiUser />}
+                {restingImage(t) ? <TeacherPhoto teacher={t} loading="lazy" /> : <FiUser />}
               </span>
               <span className="ip-card-name">{t.name}</span>
               {i === active && <span className="ip-card-state">انتخاب فعلی</span>}
@@ -385,10 +396,11 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
             <button type="button" className="ip-confirm-close" aria-label="بستن" onClick={() => setChosen(null)}><FiX /></button>
             <h3 id="ip-confirm-title">مدرس منتخب شما</h3>
             <div className="ip-confirm-card">
-              <span className="ip-confirm-img">{cardImage(chosen) ? <img src={cardImage(chosen)} alt="" /> : <FiUser />}</span>
+              <span className="ip-confirm-img">{chosen.poseUrl || cardImage(chosen) ? <img src={chosen.poseUrl || cardImage(chosen)} alt="" /> : <FiUser />}</span>
               <strong>{chosen.name}</strong>
               <span className="muted">{course.title}</span>
               {chosen.scheduleText && <span className="muted"><FiCalendar /> {chosen.scheduleText}</span>}
+              <SeatMeter seats={chosen.seats} compact />
               <span className="ip-pending">در انتظار تکمیل ثبت‌نام</span>
             </div>
             <p className="muted" style={{ fontSize: 13 }}>انتخاب انجام شد؛ ثبت‌نام هنوز قطعی نیست و تا پیش از تکمیل آن می‌توانید مدرس دیگری انتخاب کنید.</p>

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { prisma, JWT_SECRET } from '../config.js'
 import { authRequired, allowRoles, getClientIp } from '../middleware/auth.js'
 import { cleanEvents, makeLimiter, reportRange, instructorRows, rate, FUNNEL, EVENT_LABEL, DEVICES, orderSums, withSales, formRows } from '../lib/analytics.js'
+import { erpTeachers } from '../lib/erp-teachers.js'
 import { audit } from '../lib/audit.js'
 import { normalizeUtmDate } from '../lib/utm.js'
 import { toCsv, sendCsv } from '../lib/csv.js'
@@ -109,7 +110,8 @@ async function buildReport(q) {
       FROM "AnalyticsEvent" WHERE ${where}${instructorFilter} GROUP BY "source", "medium", "campaign" ORDER BY visitors DESC LIMIT 100`,
     prisma.$queryRaw`SELECT "device", "name", COUNT(DISTINCT "visitorId")::int AS visitors
       FROM "AnalyticsEvent" WHERE ${where}${instructorFilter} GROUP BY "device", "name"`,
-    prisma.instructor.findMany({ where: { type: 'TEACHER' }, select: { slug: true, name: true, courseIds: true } }),
+    // Teachers now live in the ERP; the report still names them when it cannot be asked.
+    erpTeachers().then((rows) => rows.filter((t) => t.type === 'TEACHER')).catch(() => []),
   ])
 
   const total = Object.fromEntries(totals.map((t) => [t.name, { events: t.events, visitors: t.visitors }]))
