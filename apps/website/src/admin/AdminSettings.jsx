@@ -19,12 +19,14 @@ import {
   FiHardDrive,
   FiX,
   FiRefreshCw,
+  FiList,
 } from 'react-icons/fi'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import FaqField from '@/admin/FaqField.jsx'
+import LinksPageSettings from '@/admin/LinksPageSettings.jsx'
 import { parsePickerSettings } from '@/components/instructors/labels.js'
 
 // Addresses, keys and SDK errors read left to right in a fixed-width font; Persian text does not.
@@ -77,7 +79,8 @@ export default function AdminSettings() {
     setSaving(true)
     setMsg({ text: '', type: '' })
     try {
-      await api.put('/settings', settings)
+      // The server returns every setting as stored, cleaned (a typed address lower-cased).
+      setSettings(await api.put('/settings', settings))
       setMsg({ text: 'تنظیمات با موفقیت ذخیره شد.', type: 'ok' })
     } catch (err) {
       setMsg({ text: err.message, type: 'error' })
@@ -134,6 +137,7 @@ export default function AdminSettings() {
     { id: 'general', label: 'عمومی و سئو', Icon: FiGlobe },
     { id: 'contact', label: 'اطلاعات تماس', Icon: FiPhone },
     { id: 'picker', label: 'بخش انتخاب مدرس', Icon: FiSliders },
+    { id: 'links-page', label: 'صفحه لینک‌ها', Icon: FiList },
     { id: 'payment', label: 'درگاه پرداخت زیبال', Icon: FiCreditCard },
     { id: 'sms', label: 'سامانه پیامک و OTP', Icon: FiMessageSquare },
     { id: 'security', label: 'امنیت و IP مجاز', Icon: FiShield },
@@ -378,6 +382,16 @@ export default function AdminSettings() {
             <FiCheck /> {saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات'}
           </button>
         </form>
+      )}
+
+      {/* Links page: /p/<address>, named links with copy buttons (server lib/links-page.js) */}
+      {activeTab === 'links-page' && (
+        <LinksPageSettings
+          value={settings.linksPage}
+          onChange={(linksPage) => setSettings({ ...settings, linksPage })}
+          onSubmit={saveSettings}
+          saving={saving}
+        />
       )}
 
       {/* TAB 3: PAYMENT (ZIBAL) */}

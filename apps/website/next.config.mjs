@@ -120,6 +120,11 @@ const nextConfig = {
     ]
   },
 
+  // The links page (app/p/[slug]) is for the people given its address, not for search engines.
+  async headers() {
+    return [{ source: '/p/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }]
+  },
+
   async rewrites() {
     return [
       { source: '/api/:path*', destination: `${API_ORIGIN}/api/:path*` },

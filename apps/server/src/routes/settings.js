@@ -3,6 +3,7 @@ import { prisma } from '../config.js'
 import { authRequired, adminOnly } from '../middleware/auth.js'
 import { storageSummary, testBucket } from '../lib/storage.js'
 import { PICKER_KEY, cleanPickerSettings } from '../lib/picker-settings.js'
+import { LINKS_PAGE_KEY, cleanLinksPage, cleanPageSlug } from '../lib/links-page.js'
 import { audit } from '../lib/audit.js'
 
 const router = Router()
@@ -30,6 +31,16 @@ router.get('/', async (req, res) => {
   res.json(Object.fromEntries(rows.map((r) => [r.key, r.value])))
 })
 
+// The links page (lib/links-page.js) for whoever has its address; 404 for any other.
+router.get('/links-page/:slug', async (req, res) => {
+  const slug = cleanPageSlug(req.params.slug)
+  const row = slug ? await prisma.setting.findUnique({ where: { key: LINKS_PAGE_KEY } }) : null
+  const page = row ? cleanLinksPage(row.value).value : null
+  if (!page?.slug || page.slug !== slug) return res.status(404).json({ message: 'صفحه یافت نشد' })
+  res.set('X-Robots-Tag', 'noindex, nofollow')
+  res.json({ title: page.title, description: page.description, links: page.links })
+})
+
 router.get('/admin/all', authRequired, adminOnly, async (req, res) => {
   const rows = await prisma.setting.findMany()
   res.json(Object.fromEntries(rows.map((r) => [r.key, r.value])))
@@ -48,9 +59,11 @@ router.post('/storage/test', authRequired, adminOnly, async (req, res) => {
 router.put('/', authRequired, adminOnly, async (req, res) => {
   const entries = Object.entries(req.body || {})
   // The picker's settings are one JSON value, checked and stored in its cleaned form.
+  // So is the links page's.
+  const cleaners = { [PICKER_KEY]: cleanPickerSettings, [LINKS_PAGE_KEY]: cleanLinksPage }
   for (const entry of entries) {
-    if (entry[0] !== PICKER_KEY) continue
-    const { value, error } = cleanPickerSettings(entry[1])
+    if (!cleaners[entry[0]]) continue
+    const { value, error } = cleaners[entry[0]](entry[1])
     if (error) return res.status(400).json({ message: error })
     entry[1] = JSON.stringify(value)
   }
