@@ -55,6 +55,13 @@ export function setOtpSession(res, user) {
 export function setSessionCookies(res, user, ssoIdToken, sessionToken = issueToken(user)) {
   res.cookie(SESSION_COOKIE, sessionToken, cookieOptions())
   if (ssoIdToken) res.cookie(SSO_ID_TOKEN_COOKIE, ssoIdToken, cookieOptions())
+  // A sign-in without the SSO (a panel password, checkout's SMS code) must not keep an
+  // earlier SSO sign-in's id_token, perhaps another account's: ssoSignInAlive would tie
+  // this session to that SSO session and end it when that one ends.
+  else {
+    const { maxAge, ...options } = cookieOptions()
+    res.clearCookie(SSO_ID_TOKEN_COOKIE, options)
+  }
 }
 
 /**
@@ -123,7 +130,10 @@ let warnedNoSid = false
  *    SSO session to follow; its own 12-hour expiry (setOtpSession) bounds it.
  */
 export async function ssoSignInAlive(req, user, payload) {
-  const idToken = readCookie(req, SSO_ID_TOKEN_COOKIE)
+  // An account with no SSO link (the .env admin, a staff password account) never signed
+  // in through the SSO: an id_token beside its session is left from someone's earlier
+  // SSO sign-in in this browser and says nothing about this session.
+  const idToken = user.ssoId ? readCookie(req, SSO_ID_TOKEN_COOKIE) : null
   // A panel account (the admin, or a staff account) signs in with a password, not the SSO.
   if (!idToken) return isPanelRole(user.role) || (payload?.via === 'otp' && !isPanelRole(user.role))
   const claims = idTokenClaims(idToken)

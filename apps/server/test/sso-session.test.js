@@ -85,6 +85,28 @@ test('session: an id_token of another account does not count', async () => {
   assert.equal(requests.length, 0)
 })
 
+test('session: a password admin keeps its session beside a stale SSO id_token from this browser', async () => {
+  sso([])
+  const admin = { id: 9, role: 'ADMIN', ssoId: null }
+  assert.equal(await ssoSignInAlive(withCookie(idToken({ sub: 'student-sub', sid: 'sid-ended' })), admin), true)
+  assert.equal(await ssoSignInAlive(withCookie(idToken({ sub: 'student-sub', sid: 'sid-ended' })), { id: 3, role: 'EDITOR', ssoId: null }), true)
+  assert.equal(requests.length, 0)
+})
+
+test('session: a sign-in without the SSO clears an earlier SSO id_token cookie', async () => {
+  const { setSessionCookies } = await import('../src/lib/session.js')
+  const cleared = []
+  const set = []
+  const res = { cookie: (name) => set.push(name), clearCookie: (name) => cleared.push(name) }
+  setSessionCookies(res, { id: 9, role: 'ADMIN' })
+  assert.deepEqual(cleared, [SSO_ID_TOKEN_COOKIE])
+  assert.ok(!set.includes(SSO_ID_TOKEN_COOKIE))
+  cleared.length = 0
+  setSessionCookies(res, { id: 1, role: 'USER' }, 'id-token')
+  assert.deepEqual(cleared, [])
+  assert.ok(set.includes(SSO_ID_TOKEN_COOKIE))
+})
+
 test('session: without an SSO id_token only the admin counts', async () => {
   sso([])
   assert.equal(await ssoSignInAlive(withCookie(null), { ...student, role: 'ADMIN' }), true)
