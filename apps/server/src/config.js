@@ -12,6 +12,26 @@ export const PORT = process.env.API_PORT || process.env.PORT || 4635
 export const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:4630'
 export const SERVER_URL = process.env.SERVER_URL || 'http://localhost:4635'
 
+// Every domain the website is served on (kiawosch.com for the site, kiawosch.co for
+// checkout and payment), each with its own session cookie. Sign-in and the hand-off
+// between them (routes/handoff.js) only ever send a browser to one of these.
+// SITE_ORIGINS, comma-separated, replaces the two production domains; CLIENT_URL is
+// always one of them.
+const siteOrigin = (url) => {
+  try {
+    return new URL(url).origin
+  } catch {
+    return null
+  }
+}
+export const SITE_ORIGINS = [
+  ...new Set(
+    [CLIENT_URL, ...(process.env.SITE_ORIGINS ? process.env.SITE_ORIGINS.split(',') : ['https://kiawosch.com', 'https://kiawosch.co'])]
+      .map((s) => siteOrigin(s.trim()))
+      .filter(Boolean),
+  ),
+]
+
 // --- KiaWosch SSO (master account directory) ---
 // Students sign in on the SSO (routes/sso.js, configured by the SSO_ISSUER /
 // SSO_CLIENT_* variables read in services/oidc.js). The provisioning key below

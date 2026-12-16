@@ -154,6 +154,9 @@ importers:
       '@next/mdx':
         specifier: ^16.3.4
         version: 16.5.1(@mdx-js/loader@3.1.1)(@mdx-js/react@3.1.1(@types/react@19.2.14)(react@19.3.1))
+      '@qwik.dev/partytown':
+        specifier: ^1.0.6
+        version: 1.0.6
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -2026,6 +2029,11 @@ packages:
 
   '@prisma/get-platform@5.22.0':
     resolution: {integrity: sha512-pHhpQdr1UPFpt+zFfnPazhulaZYCUqeIcPpJViYoq9R+D/yw4fjE+CtnsnKzPYm0ddUbeXUzjGVGIRVgPDCk4Q==}
+
+  '@qwik.dev/partytown@1.0.6':
+    resolution: {integrity: sha512-+1vVN1nW9Chni9lZ/lz+9NOxROCf6vkAz32QvTE1gC//WNscpSl1kG177lJBvePNIgKuDAXQux0c95F3K8YXJg==}
+    engines: {node: '>=18.0.0'}
+    hasBin: true
 
   '@radix-ui/react-accessible-icon@1.2.3':
     resolution: {integrity: sha512-ZhLTtj/qy90MCEH3iP0kkLiV1IfTtDNm2tonJaz7Jx5UIMTk2Tuf7zc89l7RGI7OYmHnqJRxViKB9wZNRtQ+Vw==}
@@ -5190,7 +5198,7 @@ packages:
     deprecated: Multer 1.x is impacted by a number of vulnerabilities, which have been patched in 2.x. You should upgrade to the latest 2.x version.
 
   nanoid@3.3.20:
-    resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==}
+    resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==, tarball: http://localhost:3859/nanoid/-/nanoid-3.3.20.tgz}
     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
     hasBin: true
 
@@ -8327,6 +8335,8 @@ snapshots:
   '@prisma/get-platform@5.22.0':
     dependencies:
       '@prisma/debug': 5.22.0
+
+  '@qwik.dev/partytown@1.0.6': {}
 
   '@radix-ui/react-accessible-icon@1.2.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:

@@ -42,3 +42,12 @@ export function getArticles({ limit } = {}) {
 export function getArticleBySlug(slug) {
   return getArticles().find((a) => a.slug === slug) || null
 }
+
+/** The `tags` field is one string separated by Persian or Latin commas; as an array for metadata. */
+export function articleTags(article) {
+  const tags = String(article?.tags || '')
+    .split(/[،,]/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+  return tags.length ? tags : undefined
+}

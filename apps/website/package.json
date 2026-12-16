@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "node --env-file-if-exists=../../.env scripts/next.mjs dev",
-    "build": "next build",
+    "dev": "partytown copylib public/~partytown --silent && node --env-file-if-exists=../../.env scripts/next.mjs dev",
+    "build": "partytown copylib public/~partytown --silent && next build",
     "start": "node --env-file-if-exists=../../.env scripts/next.mjs start",
     "codemap": "mkdir -p .codemap && run-s codemap:txt codemap:mmd",
     "codemap:txt": "depcruise src --config ../../.dependency-cruiser.cjs --ts-config jsconfig.json --output-type text --output-to .codemap/website.txt",
@@ -14,6 +14,7 @@
     "@mdx-js/loader": "^3.1.1",
     "@mdx-js/react": "^3.1.1",
     "@next/mdx": "^16.3.4",
+    "@qwik.dev/partytown": "^1.0.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.2.6",

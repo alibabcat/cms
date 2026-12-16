@@ -38,7 +38,7 @@ function flush() {
     visitorId: visitorId(),
     device: device(),
     utm: utm
-      ? { source: utm.utm_source, medium: utm.utm_medium, campaign: utm.utm_campaign, term: utm.utm_term, content: utm.utm_content, date: utm.utm_date }
+      ? { source: utm.utm_source, medium: utm.utm_medium, campaign: utm.utm_campaign, term: utm.utm_term, content: utm.utm_content, date: utm.utm_date, link: utm.utm_link }
       : undefined,
     events,
   })

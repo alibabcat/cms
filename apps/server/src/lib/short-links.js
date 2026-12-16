@@ -90,6 +90,10 @@ export function destination(link) {
   const local = link.targetUrl.startsWith('/')
   const url = new URL(link.targetUrl, 'http://site.invalid')
   if (link.addUtm !== false) for (const [key, param] of UTM_FIELDS) if (link[key]) url.searchParams.set(param, link[key])
+  // A page of this site also learns which link it was: the browser keeps utm_link with
+  // the campaign (website lib/attribution.js), so the visit, its forms and its orders are
+  // reported per link and per title (/admin/link-report). Another website gets nothing extra.
+  if (local && link.slug) url.searchParams.set('utm_link', link.slug)
   return local ? `${url.pathname}${url.search}${url.hash}` : url.toString()
 }
 
@@ -116,6 +120,63 @@ export function referrerHost(value, siteUrl = '') {
 }
 
 /** Every day of the range, a day without clicks as 0, so the chart has no gaps. */
+/** The display name of a link's title group: its trimmed title; '' for a link with none. */
+export const titleKey = (link) => String(link.title || '').trim().replace(/\s+/g, ' ')
+
+/**
+ * The short-link report's rows (routes/links.js GET /admin/report): one per link and one
+ * per title, from grouped counts.
+ * `clicks`: { linkId, clicks }. `visits` and `titleVisits`: { key, visitors, views,
+ * submitters, forms }, keyed by slug and by title (unique visitors are counted in SQL
+ * per title, since one person may come through two links of it). `orders`: { slug, paid,
+ * revenue }, credited to the last short link the buyer came through.
+ */
+export function linkReportRows({ links, clicks, visits, titleVisits, orders }) {
+  const clickBy = new Map(clicks.map((c) => [c.linkId, c.clicks]))
+  const visitBy = new Map(visits.map((v) => [v.key, v]))
+  const titleVisitBy = new Map(titleVisits.map((v) => [v.key, v]))
+  const orderBy = new Map(orders.map((o) => [o.slug, o]))
+  const counts = (v = {}) => ({ visitors: v.visitors || 0, views: v.views || 0, submitters: v.submitters || 0, forms: v.forms || 0 })
+
+  const byLink = links.map((l) => ({
+    id: l.id,
+    slug: l.slug,
+    title: titleKey(l),
+    targetUrl: l.targetUrl,
+    external: !l.targetUrl.startsWith('/'),
+    active: l.active,
+    campaign: l.utmCampaign,
+    source: l.utmSource,
+    clicks: clickBy.get(l.id) || 0,
+    ...counts(visitBy.get(l.slug)),
+    paid: orderBy.get(l.slug)?.paid || 0,
+    revenue: Number(orderBy.get(l.slug)?.revenue || 0),
+  }))
+
+  const groups = new Map()
+  for (const row of byLink) {
+    const g = groups.get(row.title) || { title: row.title, links: 0, clicks: 0, paid: 0, revenue: 0, ...counts(titleVisitBy.get(row.title)) }
+    g.links += 1
+    g.clicks += row.clicks
+    g.paid += row.paid
+    g.revenue += row.revenue
+    groups.set(row.title, g)
+  }
+  const busiest = (a, b) => b.clicks - a.clicks || b.visitors - a.visitors || b.revenue - a.revenue
+  return { byLink: byLink.sort(busiest), byTitle: [...groups.values()].sort(busiest) }
+}
+
+/** Every ISO day from `from` up to, not including, `to` (reportRange), with its counts or 0. */
+export function rangeDays(from, to, rows, keys) {
+  const by = new Map(rows.map((r) => [r.day, r]))
+  const out = []
+  for (let t = from.getTime(); t < to.getTime(); t += 86400000) {
+    const day = new Date(t).toISOString().slice(0, 10)
+    out.push({ day, ...Object.fromEntries(keys.map((k) => [k, by.get(day)?.[k] || 0])) })
+  }
+  return out
+}
+
 export function fillDays(rows, days, now = new Date()) {
   const by = new Map(rows.map((r) => [r.day, r.clicks]))
   const out = []

@@ -7,3 +7,6 @@ dist
 .env
 .env.*
 !.env.example
+
+# Partytown's library, copied in by the dev/build scripts.
+public/~partytown

@@ -2,6 +2,8 @@ import Script from 'next/script'
 import PersianValidation from '@/components/PersianValidation.jsx'
 import NavigationProgress from '@/components/NavigationProgress.jsx'
 import AttributionCapture from '@/components/AttributionCapture.jsx'
+import { Partytown } from '@qwik.dev/partytown/react'
+import { GA_ID, GoogleAnalyticsScripts, GoogleAnalyticsPageViews } from '@/components/GoogleAnalytics.jsx'
 import localFont from 'next/font/local'
 import './globals.css'
 import { getSettings } from '@/lib/server-api'
@@ -65,6 +67,16 @@ export default function RootLayout({ children }) {
       className={vazirmatn.variable}
       suppressHydrationWarning
     >
+      {GA_ID && (
+        <head>
+          {/* Partytown runs Google Analytics in a web worker, off the main thread.
+              Its library is copied to public/~partytown by the dev/build scripts.
+              `forward` gives the main thread a queued window.gtag that relays
+              into the worker (components/GoogleAnalytics.jsx). */}
+          <Partytown lib="/~partytown/" forward={['dataLayer.push', 'gtag']} />
+          <GoogleAnalyticsScripts />
+        </head>
+      )}
       <body>
         {/* Applies the saved theme before first paint so the dark/light choice
             does not flash. Loaded as an external script (not inline) from
@@ -83,6 +95,7 @@ export default function RootLayout({ children }) {
         <PersianValidation />
         <NavigationProgress />
         <AttributionCapture />
+        <GoogleAnalyticsPageViews />
         {children}
       </body>
     </html>

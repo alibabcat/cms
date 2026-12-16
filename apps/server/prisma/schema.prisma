@@ -45,6 +45,21 @@ model SsoLoginFlow {
   state        String   @id
   codeVerifier String
   next         String?
+  // The site domain the sign-in started on (lib/site.js); the callback, on the
+  // SSO_REDIRECT_URI domain, hands the session back to it (routes/handoff.js).
+  origin       String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+// A session carried from one of the site's domains to another (routes/handoff.js):
+// kiawosch.com and kiawosch.co each keep their own cookie. Single use, two minutes.
+model SessionHandoff {
+  code         String   @id
+  sessionToken String
+  ssoIdToken   String?
   expiresAt    DateTime
   createdAt    DateTime @default(now())
 
@@ -431,6 +446,7 @@ model AnalyticsEvent {
   term       String   @default("") // utm_term
   content    String   @default("") // utm_content
   utmDate    String   @default("") // utm_date: free text, the date a link was published
+  shortLink  String   @default("") // utm_link: the slug of the short link (/l/<slug>) the visitor came through
   path       String   @default("")
   // click: internal, outbound, tel, whatsapp, telegram, instagram, email, download or
   // button; form_*: the form's name; video_*: html5 for a video outside the instructor player.
@@ -446,6 +462,7 @@ model AnalyticsEvent {
   @@index([instructor, createdAt])
   @@index([courseId, createdAt])
   @@index([path, createdAt])
+  @@index([shortLink, createdAt])
 }
 
 // A student whose experience is published as a testimonial, managed in /admin/students.

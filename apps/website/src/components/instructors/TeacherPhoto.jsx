@@ -5,24 +5,17 @@ import { cardImage } from '@/components/instructors/labels.js'
 
 /**
  * A teacher's photo that comes alive: the normal photo at rest; the first hover (or `play`)
- * starts the transition animation, which plays once to the end, and the pose photo then
- * stays. Leaving does nothing: the animation is not cut short and the photo does not go
- * back. All three are set in the ERP (تصویر عادی، تصویر ژست، GIF / WebP متحرک گذار).
- * Without a pose photo it is a plain image; without an animation the pose replaces the
- * normal photo directly, as it does for visitors who turned motion off
- * (prefers-reduced-motion).
+ * plays the transition animation once, and it stops on its own last frame and stays there.
+ * Leaving changes nothing: the animation is neither cut short nor played back. No
+ * crossfade either way: the animation replaces the photo at once, as soon as it has loaded.
+ * Set in the ERP (تصویر عادی، GIF / WebP متحرک گذار). Without an animation, or for visitors
+ * who turned motion off (prefers-reduced-motion), the hover shows the pose photo instead,
+ * when there is one, and that stays too.
  *
- * A switch to a different picture (straight to the pose, or back to the normal photo when
- * `play` turns off without a hover) is a short crossfade: the new image waits until it has loaded, then fades in over
- * the old one, which fades out and is dropped. Where the pictures meet frame for frame
- * (the normal photo is the animation's first frame, the pose its last) the switch is a cut,
- * made once the new image has loaded: a crossfade of two transparent copies of one
- * picture dims it for a moment. The animation is made to play once and hold its last frame
- * (playOnce), so the cut to the pose never catches it starting over. The images are stacked in one grid cell (.tp in instructors.css), so the
- * containers' own `img` styling applies to each of them unchanged. The animation (an
- * animated GIF or WebP) is fetched once per page and replayed from a fresh object URL,
- * which is what makes a browser start it from its first frame again; its length is read
- * from its own frame durations.
+ * The animation (an animated GIF or WebP) is fetched once per page and made to play once
+ * and hold its last frame (playOnce), from a fresh object URL, which is what makes a
+ * browser start it from its first frame. The images are stacked in one grid cell (.tp in
+ * instructors.css), so the containers' own `img` styling applies to each of them unchanged.
  */
 
 const animations = new Map() // url -> Promise<{ blob, ms }>
@@ -130,46 +123,33 @@ export const restingImage = (t) => (t?.poseUrl ? t.portraitUrl || cardImage(t) :
 export default function TeacherPhoto({ teacher, image, alt = '', loading, play = false }) {
   const normal = image || restingImage(teacher)
   const pose = teacher?.poseUrl || ''
-  const gif = pose ? teacher?.transitionGifUrl || '' : ''
-  // Set on the first hover and never cleared: leaving changes nothing.
-  const [hovered, setHovered] = useState(false)
-  // What to show, and whether to crossfade to it (false: a cut, where the pictures meet).
+  const gif = teacher?.transitionGifUrl || ''
+  // Set on the first hover (or `play`) and never cleared: leaving changes nothing.
+  const [started, setStarted] = useState(false)
+  useEffect(() => { if (play) setStarted(true) }, [play])
+  // What to show, and whether to crossfade to it (false: a cut).
   const [want, setWant] = useState({ src: normal, fade: true })
   const src = want.src
   const show = (next, fade = true) => setWant((w) => (w.src === next && w.fade === fade ? w : { src: next, fade }))
-  const active = Boolean(pose) && (play || hovered)
 
   useEffect(() => {
-    if (!active) {
+    if (!started) {
       show(normal)
       return
     }
-    let cancelled = false
-    let timer
-    let objectUrl
-    new Image().src = pose // ready for the end of the animation, so it does not flash
     const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (!gif || still) {
-      show(pose)
+      if (pose) show(pose, false)
       return
     }
+    let cancelled = false
+    // The animation, made to play once: it stops on its last frame, which stays.
     loadAnimation(gif)
-      .then(({ blob, ms }) => {
-        if (cancelled) return
-        objectUrl = URL.createObjectURL(blob)
-        show(objectUrl, false)
-        // A little past the end: the animation holds its last frame, and it starts once painted.
-        timer = setTimeout(() => !cancelled && show(pose, false), (ms || 1200) + 150)
-      })
-      .catch(() => !cancelled && show(pose))
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-      // Kept until the animation has faded out.
-      if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), FADE_MS + 500)
-    }
+      .then(({ blob }) => { if (!cancelled) show(URL.createObjectURL(blob), false) })
+      .catch(() => { if (!cancelled && pose) show(pose, false) })
+    return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- show is a stable setter wrapper
-  }, [active, normal, pose, gif])
+  }, [started, normal, pose, gif])
 
   // The stacked images: the last ready one is shown; one still loading waits unseen on top.
   const [layers, setLayers] = useState(() => [{ key: 0, src: normal, ready: true }])
@@ -177,7 +157,13 @@ export default function TeacherPhoto({ teacher, image, alt = '', loading, play =
 
   useEffect(() => {
     if (!want.src) return
-    setLayers((ls) => (ls[ls.length - 1]?.src === want.src ? ls : [...ls.slice(-2), { key: nextKey.current++, src: want.src, fade: want.fade, ready: false }]))
+    setLayers((ls) => {
+      if (ls[ls.length - 1]?.src === want.src) return ls
+      // At most two layers under the new one, never dropping the one on screen.
+      let shownAt = 0
+      ls.forEach((l, i) => { if (l.ready) shownAt = i })
+      return [...ls.slice(Math.min(shownAt, Math.max(0, ls.length - 2))), { key: nextKey.current++, src: want.src, fade: want.fade, ready: false }]
+    })
   }, [want])
 
   /** Drops every layer under `key`, once it has faded in. */
@@ -199,7 +185,7 @@ export default function TeacherPhoto({ teacher, image, alt = '', loading, play =
   let shown = -1
   layers.forEach((l, i) => { if (l.ready) shown = i })
   return (
-    <span className="tp" onPointerEnter={() => setHovered(true)}>
+    <span className="tp" onPointerEnter={() => setStarted(true)}>
       {layers.map((l, i) => {
         const cls = !l.ready ? 'tp-wait' : i < shown ? 'tp-out' : i > 0 && l.fade ? 'tp-in' : undefined
         return (

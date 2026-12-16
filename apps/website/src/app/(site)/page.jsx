@@ -1,3 +1,6 @@
+import { getSettings } from '@/lib/server-api.js'
+import { pageMetadata, absoluteUrl, SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE } from '@/lib/seo.js'
+import JsonLd from '@/components/JsonLd.jsx'
 import Link from '@/components/HoverPrefetchLink.jsx'
 import { getCourses, getFeaturedCourse } from '@/lib/courses.js'
 import { getArticles } from '@/lib/articles.js'
@@ -15,14 +18,53 @@ import HomeTestimonials from '@/components/home/HomeTestimonials.jsx'
 // Enamad (اینماد) ownership verification. Their crawler only checks the site
 // root, so this belongs on the home page rather than the root layout. `other`
 // is how the Metadata API emits an arbitrary <meta name=... content=...>.
-export const metadata = {
-  other: { enamad: '2605954' },
+export async function generateMetadata() {
+  const s = await getSettings()
+  const siteName = s.siteName || SITE_NAME
+  return {
+    ...pageMetadata({
+      // No `title`: the root layout's default («نام سایت | شعار») stays.
+      description: s.metaDesc || undefined,
+      path: '/',
+      siteName,
+      openGraph: { title: s.siteTagline ? `${siteName} | ${s.siteTagline}` : siteName },
+    }),
+    other: { enamad: '2605954' },
+  }
+}
+
+/** The institute and the site, for the search engine's knowledge panel. */
+function homeJsonLd(s) {
+  const name = s.siteName || SITE_NAME
+  return [
+    {
+      '@type': 'EducationalOrganization',
+      '@id': `${SITE_URL}/#organization`,
+      name,
+      url: `${SITE_URL}/`,
+      logo: absoluteUrl(s.logoUrl || DEFAULT_OG_IMAGE),
+      description: s.metaDesc || undefined,
+      email: s.email || undefined,
+      telephone: s.phone || undefined,
+      address: s.address ? { '@type': 'PostalAddress', streetAddress: s.address, addressCountry: 'IR' } : undefined,
+      sameAs: [s.instagram, s.telegram].filter(Boolean),
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      name,
+      url: `${SITE_URL}/`,
+      inLanguage: 'fa-IR',
+      publisher: { '@id': `${SITE_URL}/#organization` },
+    },
+  ]
 }
 
 export default async function HomePage() {
   // The home page's «دوره‌های آموزشی»: courses only, not the other products.
   const courses = await getCourses({ limit: 3, type: 'educational' })
   const articles = getArticles({ limit: 3 })
+  const settings = await getSettings()
 
   // The main call to action is the featured course (HomeEventCta still exists
   // for when a gathering takes that spot again).
@@ -30,6 +72,7 @@ export default async function HomePage() {
 
   return (
     <>
+      <JsonLd data={homeJsonLd(settings)} />
       <HomeHero featuredCourse={featuredCourse} />
       <HomeCourseCta course={featuredCourse} />
       <HomeGatheringIntro />

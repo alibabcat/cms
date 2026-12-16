@@ -73,3 +73,32 @@ test('another website: typed without https, kept as is when UTM is off, its host
   assert.equal(s.externalHost('/questionnaire'), '')
   assert.deepEqual(s.cleanLinkInput({ addUtm: false }).data, { addUtm: false })
 })
+
+test('a page of this site learns which short link it was (utm_link); another website does not', () => {
+  const link = { slug: 'yalda-ig', targetUrl: '/questionnaire', utmSource: 'instagram', utmCampaign: 'yalda' }
+  assert.equal(s.destination(link), '/questionnaire?utm_source=instagram&utm_campaign=yalda&utm_link=yalda-ig')
+  assert.equal(s.destination({ ...link, addUtm: false }), '/questionnaire?utm_link=yalda-ig')
+  assert.equal(s.destination({ ...link, targetUrl: 'https://t.me/kiawosch' }), 'https://t.me/kiawosch?utm_source=instagram&utm_campaign=yalda')
+})
+
+test('the report adds links up per title, unique visitors counted once per title', () => {
+  const links = [
+    { id: 1, slug: 'a', title: ' یلدا  اینستاگرام', targetUrl: '/q', active: true },
+    { id: 2, slug: 'b', title: 'یلدا اینستاگرام', targetUrl: '/q', active: true },
+    { id: 3, slug: 'c', title: '', targetUrl: 'https://t.me/x', active: false },
+  ]
+  const { byLink, byTitle } = s.linkReportRows({
+    links,
+    clicks: [{ linkId: 1, clicks: 10 }, { linkId: 2, clicks: 5 }, { linkId: 3, clicks: 7 }],
+    visits: [{ key: 'a', visitors: 8, views: 20, submitters: 2, forms: 2 }, { key: 'b', visitors: 4, views: 6, submitters: 1, forms: 1 }],
+    titleVisits: [{ key: 'یلدا اینستاگرام', visitors: 11, views: 26, submitters: 3, forms: 3 }],
+    orders: [{ slug: 'a', paid: 1, revenue: 1000000n }, { slug: 'b', paid: 2, revenue: 500000n }],
+  })
+  assert.deepEqual(byLink.map((l) => [l.slug, l.clicks, l.visitors, l.paid, l.revenue, l.external]), [['a', 10, 8, 1, 1000000, false], ['c', 7, 0, 0, 0, true], ['b', 5, 4, 2, 500000, false]])
+  assert.deepEqual(byTitle.map((t) => [t.title, t.links, t.clicks, t.visitors, t.paid, t.revenue]), [['یلدا اینستاگرام', 2, 15, 11, 3, 1500000], ['', 1, 7, 0, 0, 0]])
+})
+
+test('the report trend lists every day of the range, a quiet day as 0', () => {
+  const days = s.rangeDays(new Date('2026-12-01T00:00:00Z'), new Date('2026-12-04T00:00:00Z'), [{ day: '2026-12-02', clicks: 3, visitors: 2 }], ['clicks', 'visitors'])
+  assert.deepEqual(days, [{ day: '2026-12-01', clicks: 0, visitors: 0 }, { day: '2026-12-02', clicks: 3, visitors: 2 }, { day: '2026-12-03', clicks: 0, visitors: 0 }])
+})

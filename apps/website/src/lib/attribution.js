@@ -6,8 +6,9 @@ import { visitorId } from '@/lib/visitor.js'
 const STORAGE_KEY = 'kiawosch.attribution'
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 // utm_date is not a standard UTM key: the date a link was published, so posts of one
-// campaign can be told apart (e.g. utm_date=1405-09-20).
-const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_date']
+// campaign can be told apart (e.g. utm_date=1405-09-20). utm_link is not one either: the
+// short link (/l/<slug>) the visitor came through, added by the server's redirect.
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_date', 'utm_link']
 
 function read() {
   try {

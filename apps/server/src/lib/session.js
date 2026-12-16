@@ -47,10 +47,34 @@ export function setOtpSession(res, user) {
   res.cookie(SESSION_COOKIE, token, { ...options, maxAge: OTP_SESSION_MS })
 }
 
-/** Sign `user` in on this response: the session cookie, and the SSO id_token when given. */
-export function setSessionCookies(res, user, ssoIdToken) {
-  res.cookie(SESSION_COOKIE, issueToken(user), cookieOptions())
+/**
+ * Sign `user` in on this response: the session cookie, and the SSO id_token when
+ * given. `sessionToken` is an issueToken(user) already made, when the same session
+ * also goes to another of the site's domains (routes/handoff.js).
+ */
+export function setSessionCookies(res, user, ssoIdToken, sessionToken = issueToken(user)) {
+  res.cookie(SESSION_COOKIE, sessionToken, cookieOptions())
   if (ssoIdToken) res.cookie(SSO_ID_TOKEN_COOKIE, ssoIdToken, cookieOptions())
+}
+
+/**
+ * The same session, carried to another of the site's domains (routes/handoff.js):
+ * the token is set as it is, so it keeps its expiry and how it was made (`via`).
+ * Returns false, setting nothing, when the token is not a valid one of ours.
+ */
+export function setSessionFromTokens(res, sessionToken, ssoIdToken) {
+  let payload
+  try {
+    payload = jwt.verify(sessionToken, JWT_SECRET)
+  } catch {
+    return false
+  }
+  const maxAge = Math.max(0, payload.exp * 1000 - Date.now())
+  const { maxAge: _, ...options } = cookieOptions()
+  res.cookie(SESSION_COOKIE, sessionToken, { ...options, maxAge })
+  if (ssoIdToken) res.cookie(SSO_ID_TOKEN_COOKIE, ssoIdToken, { ...options, maxAge })
+  else res.clearCookie(SSO_ID_TOKEN_COOKIE, options)
+  return true
 }
 
 export function clearSessionCookies(res) {

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { FiPlus, FiCopy, FiCheck, FiX, FiEdit2, FiBarChart2, FiLink, FiExternalLink, FiSearch } from 'react-icons/fi'
 import { DateObject } from 'react-multi-date-picker'
 import persian from 'react-date-object/calendars/persian'
@@ -307,7 +308,10 @@ export default function AdminLinks() {
     <>
       <div className="row-between mb-2">
         <h2 style={{ fontSize: 24, fontWeight: 900 }}>لینک‌های کوتاه</h2>
-        <button className="btn btn-gold btn-sm" onClick={() => { setCreated(null); setForm({ ...empty }) }}><FiPlus /> لینک کوتاه جدید</button>
+        <div className="row" style={{ gap: 8 }}>
+          <Link className="btn btn-outline btn-sm" href="/admin/link-report"><FiBarChart2 /> گزارش به تفکیک عنوان و لینک</Link>
+          <button className="btn btn-gold btn-sm" onClick={() => { setCreated(null); setForm({ ...empty }) }}><FiPlus /> لینک کوتاه جدید</button>
+        </div>
       </div>
 
       <div className="card mb-2" style={{ fontSize: 12.5, lineHeight: 1.9, background: 'var(--bg-2)', textAlign: 'start', padding: 14 }}>

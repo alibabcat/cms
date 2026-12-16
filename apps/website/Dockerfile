@@ -29,11 +29,13 @@ ARG SITE_URL=http://localhost:3000
 ARG NEXT_PUBLIC_USER_PANEL_URL
 ARG NEXT_PUBLIC_ENAMAD_URL
 ARG NEXT_PUBLIC_ZIBAL_TRUST_URL
+ARG NEXT_PUBLIC_GA_ID
 ENV API_ORIGIN=${API_ORIGIN} \
     SITE_URL=${SITE_URL} \
     NEXT_PUBLIC_USER_PANEL_URL=${NEXT_PUBLIC_USER_PANEL_URL} \
     NEXT_PUBLIC_ENAMAD_URL=${NEXT_PUBLIC_ENAMAD_URL} \
-    NEXT_PUBLIC_ZIBAL_TRUST_URL=${NEXT_PUBLIC_ZIBAL_TRUST_URL}
+    NEXT_PUBLIC_ZIBAL_TRUST_URL=${NEXT_PUBLIC_ZIBAL_TRUST_URL} \
+    NEXT_PUBLIC_GA_ID=${NEXT_PUBLIC_GA_ID}
 # pnpm 11 checks the install against the workspace before `run` and, finding the
 # packages the filtered install above left out, tries to reinstall (which aborts
 # without a TTY). Everything this build needs is installed, so skip the check.

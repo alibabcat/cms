@@ -13,7 +13,9 @@ import {
   verifyIdToken,
   endSessionUrl,
 } from '../services/oidc.js'
-import { setSessionCookies, clearSessionCookies, readCookie, SSO_ID_TOKEN_COOKIE } from '../lib/session.js'
+import { setSessionCookies, clearSessionCookies, readCookie, issueToken, SSO_ID_TOKEN_COOKIE } from '../lib/session.js'
+import { requestOrigin, siteOriginOrNull, safeNext } from '../lib/site.js'
+import { handoffUrl } from './handoff.js'
 
 /**
  * Student sign-in, through the KiaWosch SSO.
@@ -32,25 +34,23 @@ const router = Router()
 
 const FLOW_TTL_MS = 10 * 60_000
 
-/** Only a path on this site, never a URL, so a crafted link cannot send anyone elsewhere. */
-function safeNext(value) {
-  const next = typeof value === 'string' ? value : ''
-  return next.startsWith('/') && !next.startsWith('//') ? next : null
-}
-
 const SILENT_MISSES = new Set(['login_required', 'consent_required', 'interaction_required', 'account_selection_required'])
 
-const fail = (res, code) => res.redirect(`${CLIENT_URL}/login?error=${code}`)
+// Back to the sign-in page of the domain the sign-in started on, when known.
+const fail = (res, code, origin = CLIENT_URL) => res.redirect(`${origin}/login?error=${code}`)
 
 router.get('/start', async (req, res) => {
-  if (!oidcConfigured()) return fail(res, 'sso_unconfigured')
+  // The site runs on more than one domain (config.js SITE_ORIGINS), but the SSO
+  // returns to one (SSO_REDIRECT_URI). The callback carries the session back here.
+  const origin = requestOrigin(req)
+  if (!oidcConfigured()) return fail(res, 'sso_unconfigured', origin)
   try {
     const { verifier, challenge } = pkce()
     const state = randomToken()
     // Housekeeping: flows abandoned on the SSO's page are never consumed.
     await prisma.ssoLoginFlow.deleteMany({ where: { expiresAt: { lt: new Date() } } })
     await prisma.ssoLoginFlow.create({
-      data: { state, codeVerifier: verifier, next: safeNext(req.query.next), expiresAt: new Date(Date.now() + FLOW_TTL_MS) },
+      data: { state, codeVerifier: verifier, next: safeNext(req.query.next), origin, expiresAt: new Date(Date.now() + FLOW_TTL_MS) },
     })
     // `prompt=login` ("a different number" at checkout) makes the SSO show its
     // sign-in screen even when it already has a session here. `prompt=none` is the
@@ -66,7 +66,7 @@ router.get('/start', async (req, res) => {
     res.redirect(intent ? signupBeginUrl(intent, authorize) : authorize)
   } catch (e) {
     console.error('[SSO] could not start sign-in:', e.message)
-    fail(res, 'sso_failed')
+    fail(res, 'sso_failed', origin)
   }
 })
 
@@ -100,12 +100,15 @@ router.get('/callback', async (req, res) => {
   const flow = await prisma.ssoLoginFlow.findUnique({ where: { state } })
   const { count } = flow ? await prisma.ssoLoginFlow.deleteMany({ where: { state } }) : { count: 0 }
   const live = flow && count === 1 && flow.expiresAt >= new Date()
+  // The domain the sign-in started on; this callback may be on another one.
+  const here = requestOrigin(req)
+  const origin = siteOriginOrNull(flow?.origin) || here
 
   // Only a `prompt=none` try gets these: no SSO session, so back to the page, signed out.
-  if (live && SILENT_MISSES.has(error)) return res.redirect(`${CLIENT_URL}${flow.next || '/'}`)
-  if (error) return fail(res, 'sso_denied')
-  if (typeof code !== 'string') return fail(res, 'sso_invalid_callback')
-  if (!live) return fail(res, 'sso_expired')
+  if (live && SILENT_MISSES.has(error)) return res.redirect(`${origin}${flow.next || '/'}`)
+  if (error) return fail(res, 'sso_denied', origin)
+  if (typeof code !== 'string') return fail(res, 'sso_invalid_callback', origin)
+  if (!live) return fail(res, 'sso_expired', origin)
 
   try {
     const tokens = await exchangeCode(code, flow.codeVerifier)
@@ -115,18 +118,22 @@ router.get('/callback', async (req, res) => {
 
     // The site admin signs in at /admin with a password; an admin row reached
     // through the SSO still has to come from an allowed address.
-    if (user.role === 'ADMIN' && !(await isIpAllowed(req))) return fail(res, 'ip_not_allowed')
+    if (user.role === 'ADMIN' && !(await isIpAllowed(req))) return fail(res, 'ip_not_allowed', origin)
 
-    setSessionCookies(res, user, tokens.id_token)
+    // Signed in on this (the callback's) domain, and, when the sign-in started on
+    // another of the site's domains, there too through a one-time hand-off.
+    const sessionToken = issueToken(user)
+    setSessionCookies(res, user, tokens.id_token, sessionToken)
     // Back to this site, signing in or registering alike: to the page the
     // sign-in started from (the header's «ورود» passes it), else the home page.
     // The student panel is reached from «پنل کاربری» and signs in by itself,
     // the SSO session having just been opened.
-    if (user.role === 'ADMIN') return res.redirect(`${CLIENT_URL}/admin`)
-    res.redirect(`${CLIENT_URL}${flow.next || '/'}`)
+    const next = user.role === 'ADMIN' ? '/admin' : flow.next || '/'
+    if (origin === here) return res.redirect(`${origin}${next}`)
+    res.redirect(await handoffUrl(origin, sessionToken, tokens.id_token, next))
   } catch (e) {
     console.error('[SSO] sign-in callback failed:', e.message)
-    fail(res, 'sso_failed')
+    fail(res, 'sso_failed', origin)
   }
 })
 
@@ -137,7 +144,7 @@ router.get('/callback', async (req, res) => {
 router.get('/logout', async (req, res) => {
   const hint = readCookie(req, SSO_ID_TOKEN_COOKIE)
   clearSessionCookies(res)
-  res.redirect((await endSessionUrl(hint)) || CLIENT_URL)
+  res.redirect((await endSessionUrl(hint)) || requestOrigin(req))
 })
 
 /**

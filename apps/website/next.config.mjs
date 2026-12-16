@@ -62,6 +62,9 @@ const NEXT_PUBLIC_ZIBAL_TRUST_URL = process.env.NEXT_PUBLIC_ZIBAL_TRUST_URL || '
 const NEXT_PUBLIC_USER_PANEL_URL = (process.env.NEXT_PUBLIC_USER_PANEL_URL || 'https://panel.kiawosch.com').replace(/\/+$/, '')
 // Where course and gathering posters live (lib/courses.js `erpUrl`). Read when the
 // server boots, like the rewrites, so the container's runtime value is the one used.
+// Google Analytics 4 measurement ID (G-XXXXXXXXXX), loaded through Partytown
+// (components/GoogleAnalytics.jsx). Empty: GA is not loaded at all.
+const NEXT_PUBLIC_GA_ID = process.env.NEXT_PUBLIC_GA_ID || ''
 const ERP_ORIGIN = new URL(process.env.ERP_API_URL || 'http://localhost:4600/api').origin
 
 /** @type {import('next').NextConfig} */
@@ -85,6 +88,7 @@ const nextConfig = {
     NEXT_PUBLIC_ENAMAD_URL,
     NEXT_PUBLIC_ZIBAL_TRUST_URL,
     NEXT_PUBLIC_USER_PANEL_URL,
+    NEXT_PUBLIC_GA_ID,
   },
 
   // The Express API (apps/server) still owns /api and the uploaded files under

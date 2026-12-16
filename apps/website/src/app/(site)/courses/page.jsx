@@ -1,11 +1,14 @@
+import { pageMetadata } from '@/lib/seo.js'
 import { getCourses } from '@/lib/courses.js'
 import { CourseCard } from '@/components/Cards.jsx'
 import { Reveal, RevealGroup } from '@/components/Reveal.jsx'
 
-export const metadata = {
+export const metadata = pageMetadata({
   title: 'دوره‌های آموزشی',
-  description: 'مسیر حرفه‌ای شدن در بازارهای مالی را از همین‌جا شروع کنید — دوره‌های فارکس، طلا، تحلیل تکنیکال و روانشناسی معامله‌گری موسسه کیاوش',
-}
+  description:
+    'مسیر حرفه‌ای شدن در بازارهای مالی را از همین‌جا شروع کنید — دوره‌های فارکس، طلا، تحلیل تکنیکال و روانشناسی معامله‌گری موسسه کیاوش',
+  path: '/courses',
+})
 
 /** One card centred, or a grid of three. */
 function CourseList({ courses }) {

@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation'
 import { FiUser, FiCalendar, FiTag } from 'react-icons/fi'
-import { getArticles, getArticleBySlug } from '@/lib/articles.js'
+import { getArticles, getArticleBySlug, articleTags } from '@/lib/articles.js'
+import { pageMetadata, breadcrumbJsonLd, absoluteUrl, SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE } from '@/lib/seo.js'
+import JsonLd from '@/components/JsonLd.jsx'
 import { Reveal } from '@/components/Reveal.jsx'
 
 // The whole catalogue is known at build time, so every article prerenders.
@@ -13,18 +15,49 @@ export async function generateMetadata({ params }) {
   const article = getArticleBySlug(slug)
   if (!article) return { title: 'مقاله یافت نشد' }
   return {
-    title: article.title,
-    description: article.excerpt || undefined,
-    authors: article.author ? [{ name: article.author }] : undefined,
-    keywords: article.tags || undefined,
-    openGraph: {
+    ...pageMetadata({
       title: article.title,
-      description: article.excerpt || undefined,
+      description: article.excerpt,
+      path: `/articles/${article.slug}`,
+      image: article.cover,
       type: 'article',
-      publishedTime: article.createdAt,
-      images: article.cover ? [article.cover] : undefined,
-    },
+      openGraph: {
+        publishedTime: article.createdAt,
+        modifiedTime: article.updatedAt || article.createdAt,
+        authors: article.author ? [article.author] : undefined,
+        tags: articleTags(article),
+      },
+    }),
+    authors: article.author ? [{ name: article.author }] : undefined,
+    keywords: articleTags(article),
   }
+}
+
+/** Article + breadcrumb structured data, so search results can show the date, author and path. */
+function articleJsonLd(article) {
+  const path = `/articles/${encodeURIComponent(article.slug)}`
+  const url = `${SITE_URL}${path}`
+  return [
+    {
+      '@type': 'Article',
+      '@id': `${url}#article`,
+      mainEntityOfPage: url,
+      url,
+      headline: article.title,
+      description: article.excerpt || undefined,
+      image: [absoluteUrl(article.cover || DEFAULT_OG_IMAGE)],
+      datePublished: article.createdAt,
+      dateModified: article.updatedAt || article.createdAt,
+      author: article.author ? { '@type': 'Organization', name: article.author } : undefined,
+      publisher: { '@type': 'Organization', name: SITE_NAME, url: `${SITE_URL}/`, logo: absoluteUrl(DEFAULT_OG_IMAGE) },
+      keywords: articleTags(article)?.join('، '),
+      inLanguage: 'fa-IR',
+    },
+    breadcrumbJsonLd([
+      ['مقالات آموزشی', '/articles'],
+      [article.title, path],
+    ]),
+  ]
 }
 
 export default async function ArticlePage({ params }) {
@@ -38,6 +71,7 @@ export default async function ArticlePage({ params }) {
 
   return (
     <>
+      <JsonLd data={articleJsonLd(article)} />
       <section className="page-hero">
         <div className="container">
           <h1>{article.title}</h1>
@@ -48,7 +82,7 @@ export default async function ArticlePage({ params }) {
             </span>
             <span>
               <FiCalendar style={{ verticalAlign: -2, marginInlineEnd: 4 }} />
-              {date}
+              <time dateTime={article.createdAt}>{date}</time>
             </span>
             {article.tags && (
               <span>

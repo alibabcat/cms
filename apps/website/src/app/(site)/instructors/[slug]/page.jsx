@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo.js'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -81,12 +82,7 @@ export async function generateMetadata({ params, searchParams }) {
   const title = i.metaTitle || (i.title ? `${i.name} | ${i.title}` : i.name)
   const description = i.metaDescription || i.summary || undefined
   const image = i.ogImage || i.portraitUrl
-  return {
-    title,
-    description,
-    alternates: { canonical: `/instructors/${i.slug}` },
-    openGraph: { title, description, type: 'profile', images: image ? [image] : undefined },
-  }
+  return pageMetadata({ title, description, path: `/instructors/${i.slug}`, image, type: 'profile' })
 }
 
 function Section({ icon: Icon, title, children, id }) {

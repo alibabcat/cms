@@ -92,6 +92,13 @@ test('page views carry every UTM field, utm_date folded to 1405_09_10', () => {
   )
 })
 
+test('the short link a visitor came through (utm_link) is kept as a slug, anything else dropped', () => {
+  const row = (link) => a.cleanEvents({ visitorId: 'abcdef123456', utm: { link }, events: [{ name: 'page_view', path: '/' }] }).rows[0].shortLink
+  assert.equal(row('Yalda-IG'), 'yalda-ig')
+  assert.equal(row('../admin'), '')
+  assert.equal(row(undefined), '')
+})
+
 test('page paths are decoded, without query or trailing slash, and only site paths', () => {
   assert.equal(a.cleanPath('/articles/%D8%A8%D8%A7%D8%B2%D8%A7%D8%B1/?utm_source=x#top'), '/articles/بازار')
   assert.equal(a.cleanPath('/'), '/')

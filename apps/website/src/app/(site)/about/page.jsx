@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo.js'
 import Link from '@/components/HoverPrefetchLink.jsx'
 import ImageWithFallback from '@/components/ImageWithFallback.jsx'
 import { Reveal, RevealGroup } from '@/components/Reveal.jsx'
@@ -16,10 +17,12 @@ import {
 } from 'react-icons/fi'
 import { getFeaturedCourse } from '@/lib/courses.js'
 
-export const metadata = {
+export const metadata = pageMetadata({
   title: 'درباره ما',
-  description: 'داستان، رسالت و تیم موسسه آموزشی کیاوش — آموزش حرفه‌ای بازارهای مالی',
-}
+  description:
+    'داستان، رسالت و تیم موسسه آموزشی کیاوش — آموزش حرفه‌ای بازارهای مالی',
+  path: '/about',
+})
 
 export default async function AboutPage() {
   const featuredCourse = await getFeaturedCourse()

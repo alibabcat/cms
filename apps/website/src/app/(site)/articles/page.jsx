@@ -1,11 +1,14 @@
+import { pageMetadata } from '@/lib/seo.js'
 import { getArticles } from '@/lib/articles.js'
 import { ArticleCard } from '@/components/Cards.jsx'
 import { RevealGroup } from '@/components/Reveal.jsx'
 
-export const metadata = {
+export const metadata = pageMetadata({
   title: 'مقالات آموزشی',
-  description: 'آخرین تحلیل‌ها، آموزش‌ها و نکات کاربردی بازارهای مالی از تیم موسسه کیاوش',
-}
+  description:
+    'آخرین تحلیل‌ها، آموزش‌ها و نکات کاربردی بازارهای مالی از تیم موسسه کیاوش',
+  path: '/articles',
+})
 
 export default function ArticlesPage() {
   const articles = getArticles()

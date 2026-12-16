@@ -3,7 +3,7 @@ import Layer from 'express/lib/router/layer.js'
 import cors from 'cors'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { PORT, CLIENT_URL } from './config.js'
+import { PORT, SITE_ORIGINS } from './config.js'
 import { serveFromBucket, s3Enabled, S3 } from './lib/storage.js'
 import { retryUnreportedDeposits } from './services/erp.js'
 import authRoutes from './routes/auth.js'
@@ -20,6 +20,7 @@ import userRoutes from './routes/users.js'
 import eventRoutes from './routes/events.js'
 import serviceRoutes from './routes/service.js'
 import ssoRoutes from './routes/sso.js'
+import handoffRoutes from './routes/handoff.js'
 import otpRoutes from './routes/otp.js'
 import questionnaireRoutes from './routes/questionnaire.js'
 import instructorRoutes from './routes/instructors.js'
@@ -46,7 +47,7 @@ Layer.prototype.handle_request = function (req, res, next) {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
 
-app.use(cors({ origin: [CLIENT_URL, 'http://localhost:3000', 'http://127.0.0.1:3000'], credentials: true }))
+app.use(cors({ origin: [...SITE_ORIGINS, 'http://localhost:3000', 'http://127.0.0.1:3000'], credentials: true }))
 app.use(express.json({ limit: '2mb' }))
 
 // uploaded files
@@ -56,6 +57,8 @@ app.use('/uploads', serveFromBucket)
 
 // Student sign-in through the KiaWosch SSO; see routes/sso.js.
 app.use('/api/auth/sso', ssoRoutes)
+// Carrying a sign-in between kiawosch.com and kiawosch.co; see routes/handoff.js.
+app.use('/api/auth/handoff', handoffRoutes)
 // Checkout's in-page sign-in by SMS code; see routes/otp.js.
 app.use('/api/auth/otp', otpRoutes)
 app.use('/api/auth', authRoutes)

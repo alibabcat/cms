@@ -6,6 +6,7 @@
 // browser's Do-Not-Track or Global Privacy Control setting.
 
 import { normalizeUtmDate } from './utm.js'
+import { cleanSlug } from './short-links.js'
 
 /** The funnel, in order, then the other interactions. */
 export const FUNNEL = ['course_view', 'picker_view', 'card_select', 'profile_view', 'instructor_choose', 'checkout_view']
@@ -81,6 +82,7 @@ export function cleanEvents(body = {}) {
     term: clip(utm.term, 150),
     content: clip(utm.content, 150),
     utmDate: normalizeUtmDate(utm.date),
+    shortLink: cleanSlug(clip(utm.link, 60)),
   }
   const rows = []
   for (const e of events) {
