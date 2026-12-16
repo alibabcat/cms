@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { prisma } from '../config.js'
-import { authRequired, adminOnly } from '../middleware/auth.js'
+import { authRequired, allow } from '../middleware/auth.js'
 
 const router = Router()
 
@@ -44,12 +44,12 @@ router.get('/:slug', async (req, res) => {
 })
 
 // ---------- admin ----------
-router.get('/admin/all', authRequired, adminOnly, async (req, res) => {
+router.get('/admin/all', authRequired, allow('articles'), async (req, res) => {
   const articles = await prisma.article.findMany({ orderBy: { createdAt: 'desc' } })
   res.json(articles)
 })
 
-router.post('/', authRequired, adminOnly, async (req, res) => {
+router.post('/', authRequired, allow('articles'), async (req, res) => {
   const { title, slug, excerpt, content, cover, author, tags, published } = req.body
   if (!title) return res.status(400).json({ message: 'عنوان الزامی است' })
   const finalSlug = slugify(slug || title)
@@ -69,7 +69,7 @@ router.post('/', authRequired, adminOnly, async (req, res) => {
   res.status(201).json(article)
 })
 
-router.put('/:id', authRequired, adminOnly, async (req, res) => {
+router.put('/:id', authRequired, allow('articles'), async (req, res) => {
   const data = { ...req.body }
   delete data.id
   delete data.createdAt
@@ -82,7 +82,7 @@ router.put('/:id', authRequired, adminOnly, async (req, res) => {
   }
 })
 
-router.delete('/:id', authRequired, adminOnly, async (req, res) => {
+router.delete('/:id', authRequired, allow('articles'), async (req, res) => {
   try {
     await prisma.article.delete({ where: { id: Number(req.params.id) } })
     res.json({ ok: true })

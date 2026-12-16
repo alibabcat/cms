@@ -1,12 +1,11 @@
 import { Router } from 'express'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { prisma } from '../config.js'
-import { authRequired, allowRoles } from '../middleware/auth.js'
+import { authRequired, allow, hasPermission } from '../middleware/auth.js'
 import { cleanReview, displayOrder, publicInstructor } from '../lib/instructors.js'
 import { erpTeachers, forCourse } from '../lib/erp-teachers.js'
 import { readPickerSettings } from '../lib/picker-settings.js'
 import { audit, changedFields } from '../lib/audit.js'
-import { canPublish } from '../lib/roles.js'
 
 // «الان وقتشه» instructors. The teachers themselves, their classes and capacity are the
 // ERP's (catalog → «مدیریت مدرسین», and each product's «مدرسین»); this API reads them
@@ -15,7 +14,10 @@ import { canPublish } from '../lib/roles.js'
 
 const router = Router()
 
-const editors = [authRequired, allowRoles('EDITOR')]
+const editors = [authRequired, allow('instructors')]
+// The students page picks a student's teacher from the same list.
+const listReaders = [authRequired, allow('instructors', 'students')]
+const canPublish = (req) => hasPermission(req, 'publish')
 const VIDEO_WHERE = { status: 'PUBLISHED', student: { status: 'PUBLISHED' } }
 
 /** The ERP down with nothing cached: answers 503 and returns null. */
@@ -81,7 +83,7 @@ router.get('/:slug', async (req, res, next) => {
 
 // The teachers as the panel lists them (read only: they are edited in the ERP), with how
 // many student videos and reviews this site holds for each.
-router.get('/admin/all', ...editors, async (req, res) => {
+router.get('/admin/all', ...listReaders, async (req, res) => {
   const rows = await teachersOr503(res)
   if (!rows) return
   const [videos, reviews] = await Promise.all([
@@ -96,7 +98,7 @@ router.get('/admin/all', ...editors, async (req, res) => {
 
 /** An editor writes drafts; approving or publishing a review is an admin's. */
 function reviewStatusAllowed(req, data) {
-  return !data.status || data.status === 'DRAFT' || canPublish(req.user?.role)
+  return !data.status || data.status === 'DRAFT' || canPublish(req)
 }
 
 router.get('/:teacherId/reviews', ...editors, async (req, res) => {
@@ -124,7 +126,7 @@ router.put('/reviews/:reviewId', ...editors, async (req, res) => {
   const before = await prisma.instructorReview.findUnique({ where: { id } })
   if (!before) return res.status(404).json({ message: 'نظر یافت نشد' })
   // An editor's change to a published review takes it back to draft for an admin to check.
-  if (!canPublish(req.user?.role) && before.status !== 'DRAFT') data.status = 'DRAFT'
+  if (!canPublish(req) && before.status !== 'DRAFT') data.status = 'DRAFT'
   const row = await prisma.instructorReview.update({ where: { id }, data })
   await audit(req, 'review.update', 'review', id, changedFields(data))
   res.json(row)
@@ -133,7 +135,7 @@ router.put('/reviews/:reviewId', ...editors, async (req, res) => {
 router.delete('/reviews/:reviewId', ...editors, async (req, res) => {
   const before = await prisma.instructorReview.findUnique({ where: { id: Number(req.params.reviewId) } })
   if (!before) return res.status(404).json({ message: 'نظر یافت نشد' })
-  if (before.status !== 'DRAFT' && !canPublish(req.user?.role)) return res.status(403).json({ message: 'حذف نظر تأییدشده فقط با مدیر است' })
+  if (before.status !== 'DRAFT' && !canPublish(req)) return res.status(403).json({ message: 'حذف نظر تأییدشده فقط با مدیر است' })
   await prisma.instructorReview.delete({ where: { id: before.id } })
   await audit(req, 'review.delete', 'review', before.id, before.authorName)
   res.json({ ok: true })

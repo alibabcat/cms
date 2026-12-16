@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { Prisma } from '@prisma/client'
 import { prisma, CLIENT_URL } from '../config.js'
-import { authRequired, allowRoles } from '../middleware/auth.js'
+import { authRequired, allow } from '../middleware/auth.js'
 import { audit, changedFields } from '../lib/audit.js'
 import { cleanLinkInput, cleanSlug, destination, isBot, deviceOf, referrerHost, randomSlug, fillDays, externalHost, titleKey, linkReportRows, rangeDays } from '../lib/short-links.js'
 import { reportRange } from '../lib/analytics.js'
@@ -12,7 +12,9 @@ import { reportRange } from '../lib/analytics.js'
 // its clicks are kept (no analytics data is deleted).
 
 const router = Router()
-const staff = [authRequired, allowRoles('ANALYST')]
+// The report page reads the links too; only the links page changes them.
+const readers = [authRequired, allow('links', 'link-report')]
+const writers = [authRequired, allow('links')]
 
 // ---------- The redirect ----------
 // Called by the website's /l/<slug> route with the visitor's user agent and referrer.
@@ -38,7 +40,7 @@ router.get('/go/:slug', async (req, res) => {
 // ---------- Admin ----------
 const withUrl = (link, recent = 0) => ({ ...link, destination: destination(link), external: externalHost(link.targetUrl), recentClicks: recent })
 
-router.get('/admin', ...staff, async (req, res) => {
+router.get('/admin', ...readers, async (req, res) => {
   const since = new Date(Date.now() - 7 * 86400000)
   const [links, recent] = await Promise.all([
     prisma.shortLink.findMany({ orderBy: { createdAt: 'desc' }, take: 1000 }),
@@ -48,7 +50,7 @@ router.get('/admin', ...staff, async (req, res) => {
   res.json(links.map((l) => withUrl(l, last7.get(l.id) || 0)))
 })
 
-router.post('/admin', ...staff, async (req, res) => {
+router.post('/admin', ...writers, async (req, res) => {
   const { data, error } = cleanLinkInput(req.body, { creating: true })
   if (error) return res.status(400).json({ message: error })
   const typed = Boolean(data.slug)
@@ -67,7 +69,7 @@ router.post('/admin', ...staff, async (req, res) => {
   res.status(500).json({ message: 'ساخت کد لینک ممکن نشد؛ دوباره تلاش کنید' })
 })
 
-router.put('/admin/:id', ...staff, async (req, res) => {
+router.put('/admin/:id', ...writers, async (req, res) => {
   const id = Number(req.params.id)
   if (!Number.isInteger(id)) return res.status(404).json({ message: 'لینک یافت نشد' })
   const { data, error } = cleanLinkInput(req.body)
@@ -87,7 +89,7 @@ const TEHRAN_DAY = Prisma.sql`to_char((("createdAt" AT TIME ZONE 'UTC') AT TIME 
 // 30 days like the campaign), and paid orders from Order.attribution.utm.utm_link. Only a
 // link to a page of this site can be followed past the click.
 // `title` or `link` narrows the daily trend and the pages to one title or one link.
-router.get('/admin/report', ...staff, async (req, res) => {
+router.get('/admin/report', ...readers, async (req, res) => {
   const { from, to } = reportRange(req.query)
   const links = await prisma.shortLink.findMany({ orderBy: { createdAt: 'desc' }, take: 1000 })
   // `title` may be '' (the links without one), so its presence, not its text, picks it.
@@ -148,7 +150,7 @@ router.get('/admin/report', ...staff, async (req, res) => {
 })
 
 // One link's clicks: per Tehran day over `days`, and per device and referring site.
-router.get('/admin/:id/stats', ...staff, async (req, res) => {
+router.get('/admin/:id/stats', ...readers, async (req, res) => {
   const id = Number(req.params.id)
   const days = Math.min(365, Math.max(7, Number(req.query.days) || 30))
   const since = new Date(Date.now() - days * 86400000)

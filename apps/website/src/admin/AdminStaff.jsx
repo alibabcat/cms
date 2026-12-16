@@ -13,7 +13,7 @@ const ROLES = {
   EDITOR: 'ویراستار محتوا — مدرسین، دانشجویان، ویدئوها و نظرات (پیش‌نویس)',
   ANALYST: 'تحلیلگر — فقط گزارش الان وقتشه و خروجی آن',
 }
-const ENTITY = { instructor: 'مدرس', student: 'دانشجو', video: 'ویدئو', review: 'نظر', settings: 'تنظیمات', staff: 'همکار', analytics: 'گزارش', audit: 'تاریخچه' }
+const ENTITY = { instructor: 'مدرس', student: 'دانشجو', video: 'ویدئو', review: 'نظر', settings: 'تنظیمات', staff: 'همکار', 'panel-user': 'کاربر پنل', analytics: 'گزارش', audit: 'تاریخچه' }
 const empty = { username: '', name: '', role: 'EDITOR', password: '' }
 const when = (d) => new Date(d).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' })
 

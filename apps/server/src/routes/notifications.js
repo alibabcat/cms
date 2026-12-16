@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { prisma } from '../config.js'
-import { authRequired, adminOnly } from '../middleware/auth.js'
+import { authRequired, allow } from '../middleware/auth.js'
 import { getEventById, getPublishedEvents, isRegistrationClosed, isSoldOut } from '../lib/catalogue.js'
 import { sendTextSms, normalizePhone, isValidIranMobile } from '../services/ippanel.js'
 
@@ -42,7 +42,7 @@ router.put('/my/read-all', authRequired, async (req, res) => {
 // --- Admin endpoints ---
 
 // Send a notification to a specific user
-router.post('/', authRequired, adminOnly, async (req, res) => {
+router.post('/', authRequired, allow('notifications'), async (req, res) => {
   const { userId, title, message, category } = req.body || {}
   if (!userId || !title || !message) {
     return res.status(400).json({ message: 'کاربر، عنوان و متن الزامی است' })
@@ -59,7 +59,7 @@ router.post('/', authRequired, adminOnly, async (req, res) => {
 })
 
 // Broadcast to all users who have at least one PAID order (students)
-router.post('/broadcast/students', authRequired, adminOnly, async (req, res) => {
+router.post('/broadcast/students', authRequired, allow('notifications'), async (req, res) => {
   const { title, message, category } = req.body || {}
   if (!title || !message) {
     return res.status(400).json({ message: 'عنوان و متن الزامی است' })
@@ -83,7 +83,7 @@ router.post('/broadcast/students', authRequired, adminOnly, async (req, res) => 
 })
 
 // Broadcast to all users
-router.post('/broadcast/all', authRequired, adminOnly, async (req, res) => {
+router.post('/broadcast/all', authRequired, allow('notifications'), async (req, res) => {
   const { title, message, category } = req.body || {}
   if (!title || !message) {
     return res.status(400).json({ message: 'عنوان و متن الزامی است' })
@@ -165,11 +165,11 @@ async function eventBuyers(event) {
 const fill = (template, buyer) => String(template).replaceAll('{name}', buyer.name || 'دوست').trim()
 
 // The gatherings the panel can message: events.json's and the ERP's.
-router.get('/event-sms', authRequired, adminOnly, async (req, res) => {
+router.get('/event-sms', authRequired, allow('notifications'), async (req, res) => {
   res.json((await getPublishedEvents()).map((e) => ({ id: e.id, title: e.title })))
 })
 
-router.get('/event-sms/:eventId', authRequired, adminOnly, async (req, res) => {
+router.get('/event-sms/:eventId', authRequired, allow('notifications'), async (req, res) => {
   const event = await getEventById(req.params.eventId)
   if (!event) return res.status(404).json({ message: 'دورهمی یافت نشد' })
   try {
@@ -188,7 +188,7 @@ router.get('/event-sms/:eventId', authRequired, adminOnly, async (req, res) => {
   }
 })
 
-router.post('/event-sms/:eventId', authRequired, adminOnly, realAdminOnly, async (req, res) => {
+router.post('/event-sms/:eventId', authRequired, allow('notifications'), realAdminOnly, async (req, res) => {
   const event = await getEventById(req.params.eventId)
   if (!event) return res.status(404).json({ message: 'دورهمی یافت نشد' })
   const message = String(req.body?.message || '').trim()

@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { randomBytes } from 'node:crypto'
 import { prisma } from '../config.js'
-import { authRequired, adminOnly, getClientIp, sessionUser } from '../middleware/auth.js'
+import { authRequired, allow, getClientIp, sessionUser } from '../middleware/auth.js'
 import { withIdentity } from '../lib/sso-account.js'
 import { cleanAttribution, normalizeMobile } from '../services/crm.js'
 import { syncQuestionnaireLead } from '../services/questionnaire-sync.js'
@@ -307,7 +307,7 @@ function adminId(req) {
   return Number.isInteger(id) && id > 0 ? id : null
 }
 
-router.get('/admin/all', authRequired, adminOnly, async (req, res) => {
+router.get('/admin/all', authRequired, allow('questionnaires'), async (req, res) => {
   const rows = await prisma.questionnaireSubmission.findMany({
     orderBy: { createdAt: 'desc' },
     take: 500,
@@ -318,7 +318,7 @@ router.get('/admin/all', authRequired, adminOnly, async (req, res) => {
 
 // The charts above the admin table, over every submission (the table loads
 // only the latest 500). `days` is the length of the daily trend.
-router.get('/admin/stats', authRequired, adminOnly, async (req, res) => {
+router.get('/admin/stats', authRequired, allow('questionnaires'), async (req, res) => {
   const days = Math.min(365, Math.max(7, Number(req.query.days) || 30))
   const rows = await prisma.questionnaireSubmission.findMany({
     select: {
@@ -341,7 +341,7 @@ router.get('/admin/stats', authRequired, adminOnly, async (req, res) => {
 // One submission with every question, the chosen answer and, for the test
 // questions, whether it was correct. A signed-in submitter's account is read
 // live from the SSO (this site keeps no copy of who people are).
-router.get('/admin/:id', authRequired, adminOnly, async (req, res) => {
+router.get('/admin/:id', authRequired, allow('questionnaires'), async (req, res) => {
   const id = adminId(req)
   if (!id) return res.status(404).json({ message: 'پرسشنامه یافت نشد' })
   const row = await prisma.questionnaireSubmission.findUnique({
@@ -373,7 +373,7 @@ router.get('/admin/:id', authRequired, adminOnly, async (req, res) => {
 
 // Send one lead to the CRM again, whatever its earlier outcome. The attempt
 // counter restarts so the background sweeper may retry it too if this fails.
-router.post('/admin/:id/resend', authRequired, adminOnly, async (req, res) => {
+router.post('/admin/:id/resend', authRequired, allow('questionnaires'), async (req, res) => {
   const id = adminId(req)
   if (!id) return res.status(404).json({ message: 'پرسشنامه یافت نشد' })
   const row = await prisma.questionnaireSubmission.findUnique({ where: { id } })
@@ -390,7 +390,7 @@ router.post('/admin/:id/resend', authRequired, adminOnly, async (req, res) => {
 })
 
 // Every lead whose CRM send failed, sent again one by one.
-router.post('/admin/resend-failed', authRequired, adminOnly, async (req, res) => {
+router.post('/admin/resend-failed', authRequired, allow('questionnaires'), async (req, res) => {
   const due = await prisma.questionnaireSubmission.findMany({
     where: { crmStatus: { in: ['FAILED', 'INVALID'] }, phone: { not: '' } },
     orderBy: { updatedAt: 'asc' },

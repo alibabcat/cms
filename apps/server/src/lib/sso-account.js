@@ -21,7 +21,7 @@ export async function withIdentity(row) {
   // A panel account (admin or staff) has no SSO identity; its row is its identity.
   if (isPanelRole(row.role) && !row.ssoId) return { ...row, phoneVerified: false }
 
-  const identity = { id: row.id, ssoId: row.ssoId, role: row.role, createdAt: row.createdAt, name: '', phone: null, email: null, phoneVerified: false, ...BLANK_PROFILE }
+  const identity = { id: row.id, ssoId: row.ssoId, role: row.role, permissions: row.permissions || [], createdAt: row.createdAt, name:'', phone: null, email: null, phoneVerified: false, ...BLANK_PROFILE }
   if (!row.ssoId || !ssoConfigured()) return identity
 
   const [account, profile] = await Promise.all([

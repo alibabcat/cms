@@ -1,7 +1,7 @@
 import express, { Router } from 'express'
 import { Prisma } from '@prisma/client'
 import { prisma, JWT_SECRET } from '../config.js'
-import { authRequired, allowRoles, getClientIp } from '../middleware/auth.js'
+import { authRequired, allow as allowPerm, getClientIp } from '../middleware/auth.js'
 import { cleanEvents, makeLimiter, reportRange, instructorRows, rate, FUNNEL, EVENT_LABEL, DEVICES, orderSums, withSales, formRows } from '../lib/analytics.js'
 import { erpTeachers } from '../lib/erp-teachers.js'
 import { audit } from '../lib/audit.js'
@@ -78,7 +78,10 @@ router.post('/events', ...ingestEvents)
 
 // ---------- Report ----------
 
-const readers = [authRequired, allowRoles('ANALYST')]
+const reportReaders = [authRequired, allowPerm('instructor-report')]
+const pageReaders = [authRequired, allowPerm('page-report')]
+// One visitor's path is shown beside the reports, and beside a questionnaire, a message or an order.
+const journeyReaders = [authRequired, allowPerm('instructor-report', 'page-report', 'questionnaires', 'messages', 'orders')]
 
 function filters(q) {
   const { from, to } = reportRange(q)
@@ -171,11 +174,11 @@ async function buildReport(q) {
   }
 }
 
-router.get('/report', ...readers, async (req, res) => {
+router.get('/report', ...reportReaders, async (req, res) => {
   res.json(await buildReport(req.query))
 })
 
-router.get('/report/export', ...readers, async (req, res) => {
+router.get('/report/export', ...reportReaders, async (req, res) => {
   const r = await buildReport(req.query)
   await audit(req, 'analytics.export', 'analytics', '', `${req.query.from || ''} تا ${req.query.to || ''}`)
   const pct = (v) => (v == null ? '' : `${v}%`)
@@ -339,18 +342,18 @@ export async function buildPagesReport(q, { matrixLimit = 300 } = {}) {
 
 // One person's path through the site: by a browser id, or by a site account (every
 // browser it signed in from). Shown on a questionnaire, a message or an order.
-router.get('/journey', ...readers, async (req, res) => {
+router.get('/journey', ...journeyReaders, async (req, res) => {
   const visitorId = cleanVisitorId(String(req.query.visitorId || ''))
   const userId = Number(req.query.userId)
   if (!visitorId && !(Number.isInteger(userId) && userId > 0)) return res.status(400).json({ message: 'visitorId or userId is required' })
   res.json({ journey: await visitorJourney({ visitorIds: visitorId ? [visitorId] : [], userId: Number.isInteger(userId) && userId > 0 ? userId : undefined }) })
 })
 
-router.get('/pages', ...readers, async (req, res) => {
+router.get('/pages', ...pageReaders, async (req, res) => {
   res.json(await buildPagesReport(req.query))
 })
 
-router.get('/pages/export', ...readers, async (req, res) => {
+router.get('/pages/export', ...pageReaders, async (req, res) => {
   const r = await buildPagesReport(req.query, { matrixLimit: 10000 })
   await audit(req, 'analytics.export', 'analytics', 'pages', `${req.query.from || ''} تا ${req.query.to || ''}`)
   sendCsv(res, 'page-utm-report', toCsv([

@@ -28,6 +28,7 @@ import studentRoutes from './routes/students.js'
 import analyticsRoutes, { ingestEvents } from './routes/analytics.js'
 import linkRoutes from './routes/links.js'
 import staffRoutes from './routes/staff.js'
+import panelUserRoutes from './routes/panel-users.js'
 import { syncStaleQuestionnaireLeads } from './services/questionnaire-sync.js'
 import { retryUnsyncedMessages } from './services/contact-sync.js'
 
@@ -84,6 +85,8 @@ app.use('/api/analytics', analyticsRoutes)
 // The same events intake on a neutral path: ad blockers drop requests to /analytics/.
 app.post('/api/s/e', ...ingestEvents)
 app.use('/api/staff', staffRoutes)
+// «کاربران پنل»: SSO accounts with per-section access to /admin (admin-only).
+app.use('/api/panel-users', panelUserRoutes)
 // Short links (kiawosch.co/l/<slug>); see routes/links.js.
 app.use('/api/links', linkRoutes)
 // Server-to-server only (the academy portal); see routes/service.js.

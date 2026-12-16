@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { prisma } from '../config.js'
-import { authRequired, adminOnly } from '../middleware/auth.js'
+import { authRequired, allow } from '../middleware/auth.js'
 import { cleanAttribution } from '../services/crm.js'
 import { syncContactMessage } from '../services/contact-sync.js'
 
@@ -64,13 +64,13 @@ router.post('/', async (req, res) => {
   })
 })
 
-router.get('/admin/all', authRequired, adminOnly, async (req, res) => {
+router.get('/admin/all', authRequired, allow('messages'), async (req, res) => {
   const messages = await prisma.message.findMany({ orderBy: { createdAt: 'desc' } })
   res.json(messages)
 })
 
 // Staff can resend a message the CRM refused or that ran out of automatic attempts.
-router.post('/:id/crm-sync', authRequired, adminOnly, async (req, res) => {
+router.post('/:id/crm-sync', authRequired, allow('messages'), async (req, res) => {
   try {
     const message = await prisma.message.findUnique({ where: { id: Number(req.params.id) } })
     if (!message) return res.status(404).json({ message: 'پیام یافت نشد' })
@@ -81,7 +81,7 @@ router.post('/:id/crm-sync', authRequired, adminOnly, async (req, res) => {
   }
 })
 
-router.put('/:id/read', authRequired, adminOnly, async (req, res) => {
+router.put('/:id/read', authRequired, allow('messages'), async (req, res) => {
   try {
     const message = await prisma.message.update({ where: { id: Number(req.params.id) }, data: { read: true } })
     res.json(message)
@@ -90,7 +90,7 @@ router.put('/:id/read', authRequired, adminOnly, async (req, res) => {
   }
 })
 
-router.delete('/:id', authRequired, adminOnly, async (req, res) => {
+router.delete('/:id', authRequired, allow('messages'), async (req, res) => {
   try {
     await prisma.message.delete({ where: { id: Number(req.params.id) } })
     res.json({ ok: true })

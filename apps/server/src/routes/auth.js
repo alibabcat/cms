@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
 import { STAFF_ROLES } from '../lib/roles.js'
 import { prisma, JWT_SECRET, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_ACCOUNT_EMAIL } from '../config.js'
-import { authRequired, adminOnly, isIpAllowed, getClientIp, sessionUser } from '../middleware/auth.js'
+import { authRequired, allow, panelPermissions, isIpAllowed, getClientIp, sessionUser } from '../middleware/auth.js'
 import { lookupTradeProfile } from '../services/tradeProfile.js'
 import { isValidNationalCode } from '../lib/validators.js'
 import { publicUser, setSessionCookies, clearSessionCookies, readCookie, SESSION_COOKIE } from '../lib/session.js'
@@ -172,7 +172,13 @@ router.get('/panel', async (req, res) => {
 
 router.get('/me', authRequired, async (req, res) => {
   // req.user is already live: the SSO's name and phone, the portal's profile (lib/sso-account.js).
-  res.json({ ...publicUser(req.user), phoneVerified: Boolean(req.user.phoneVerified), clientIp: getClientIp(req) })
+  // `permissions`: the /admin sections this session may open (lib/roles.js); empty for a student.
+  res.json({
+    ...publicUser(req.user),
+    phoneVerified: Boolean(req.user.phoneVerified),
+    permissions: await panelPermissions(req),
+    clientIp: getClientIp(req),
+  })
 })
 
 // ---------- Update Profile ----------
@@ -206,7 +212,7 @@ router.get('/trade-profile', authRequired, async (req, res) => {
 })
 
 // ---------- Admin: List All Users / Students ----------
-router.get('/admin/users', authRequired, adminOnly, async (req, res) => {
+router.get('/admin/users', authRequired, allow('users'), async (req, res) => {
   const users = await prisma.user.findMany({
     orderBy: { createdAt: 'desc' },
     select: {

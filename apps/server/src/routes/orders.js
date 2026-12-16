@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import jwt from 'jsonwebtoken'
 import { prisma, SERVER_URL, CLIENT_URL, JWT_SECRET, ZIBAL_MERCHANT } from '../config.js'
-import { authRequired, adminOnly } from '../middleware/auth.js'
+import { authRequired, allow } from '../middleware/auth.js'
 import { SESSION_COOKIE, readCookie, ssoSignInAlive } from '../lib/session.js'
 import { requestPayment, payUrl, verifyPayment } from '../services/zibal.js'
 import { getEventById, isRegistrationClosed, isSoldOut } from '../lib/catalogue.js'
@@ -635,13 +635,13 @@ router.post('/client-error', async (req, res) => {
   res.json({ ok: true })
 })
 
-router.get('/admin/errors', authRequired, adminOnly, async (req, res) => {
+router.get('/admin/errors', authRequired, allow('checkout-errors'), async (req, res) => {
   const rows = await prisma.checkoutError.findMany({ orderBy: { createdAt: 'desc' }, take: 300 })
   res.json(rows)
 })
 
 // ---------- Admin: List All Orders ----------
-router.get('/admin/all', authRequired, adminOnly, async (req, res) => {
+router.get('/admin/all', authRequired, allow('orders'), async (req, res) => {
   const orders = await prisma.order.findMany({
     orderBy: { createdAt: 'desc' },
     include: { items: true, user: { select: { id: true } } },
@@ -649,7 +649,7 @@ router.get('/admin/all', authRequired, adminOnly, async (req, res) => {
   res.json(orders)
 })
 
-router.post('/:id/report-erp', authRequired, adminOnly, async (req, res) => {
+router.post('/:id/report-erp', authRequired, allow('orders'), async (req, res) => {
   const order = await prisma.order.findUnique({ where: { id: Number(req.params.id) } })
   if (order?.status !== 'PAID') return res.status(400).json({ message: 'این سفارش پرداخت‌شده نیست' })
   // A paid gathering with no پرونده مالی yet gets one first (services/erp.js).
@@ -658,7 +658,7 @@ router.post('/:id/report-erp', authRequired, adminOnly, async (req, res) => {
   res.json(result)
 })
 
-router.put('/:id/status', authRequired, adminOnly, async (req, res) => {
+router.put('/:id/status', authRequired, allow('orders'), async (req, res) => {
   const { status } = req.body || {}
   const allowed = ['PENDING', 'PAID', 'FAILED', 'CANCELED']
   if (!allowed.includes(status)) return res.status(400).json({ message: 'وضعیت نامعتبر' })

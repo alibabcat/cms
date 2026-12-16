@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { prisma } from '../config.js'
-import { authRequired, adminOnly } from '../middleware/auth.js'
+import { authRequired, allow } from '../middleware/auth.js'
 
 const router = Router()
 
@@ -50,13 +50,13 @@ router.post('/validate', async (req, res) => {
 // ---------- Admin CRUD ----------
 
 // List all coupons
-router.get('/admin/all', authRequired, adminOnly, async (req, res) => {
+router.get('/admin/all', authRequired, allow('coupons'), async (req, res) => {
   const coupons = await prisma.coupon.findMany({ orderBy: { createdAt: 'desc' } })
   res.json(coupons)
 })
 
 // Create coupon
-router.post('/', authRequired, adminOnly, async (req, res) => {
+router.post('/', authRequired, allow('coupons'), async (req, res) => {
   const { code, percent, amount, maxUses, expiresAt, active } = req.body || {}
   if (!code || !String(code).trim()) {
     return res.status(400).json({ message: 'کد تخفیف الزامی است' })
@@ -83,7 +83,7 @@ router.post('/', authRequired, adminOnly, async (req, res) => {
 })
 
 // Update coupon
-router.put('/:id', authRequired, adminOnly, async (req, res) => {
+router.put('/:id', authRequired, allow('coupons'), async (req, res) => {
   const { code, percent, amount, maxUses, expiresAt, active } = req.body || {}
   try {
     const coupon = await prisma.coupon.update({
@@ -104,7 +104,7 @@ router.put('/:id', authRequired, adminOnly, async (req, res) => {
 })
 
 // Delete coupon
-router.delete('/:id', authRequired, adminOnly, async (req, res) => {
+router.delete('/:id', authRequired, allow('coupons'), async (req, res) => {
   try {
     await prisma.coupon.delete({ where: { id: Number(req.params.id) } })
     res.json({ ok: true })

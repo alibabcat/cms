@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken'
 import { prisma, JWT_SECRET } from '../config.js'
 import { SESSION_COOKIE, readCookie, ssoSignInAlive, clearSessionCookies } from '../lib/session.js'
 import { withIdentity } from '../lib/sso-account.js'
+import { permissionsOf } from '../lib/roles.js'
 
 export function getClientIp(req) {
   const forwarded = req.headers['x-forwarded-for']
@@ -112,6 +113,8 @@ export async function authRequired(req, res, next) {
     }
     // Name, phone and profile come live from the SSO and the portal, never from the row.
     req.user = await withIdentity(user)
+    // How this session was made: 'otp' for checkout's SMS-code sign-in (lib/session.js).
+    req.authVia = payload.via || null
     next()
   } catch {
     return res.status(401).json({ message: 'نشست شما منقضی شده است' })
@@ -126,14 +129,36 @@ export function adminOnly(req, res, next) {
 }
 
 /**
- * Lets through ADMIN and the staff roles given (lib/roles.js). Used after
- * authRequired, on routes a staff account may use: content for an EDITOR, the
- * report for an ANALYST.
+ * What this request may do in /admin (lib/roles.js), worked out once per request.
+ * A «کاربر پنل» (an SSO-linked USER with ticked permissions) gets them only on a
+ * session made through the SSO, never checkout's SMS-code one, and only from an
+ * address the panel's IP whitelist allows: the password sign-in checks it at the
+ * door, the SSO sign-in cannot, as the same person may sign in as a student anywhere.
  */
-export function allowRoles(...roles) {
-  return (req, res, next) => {
-    const role = req.user?.role
-    if (role === 'ADMIN' || roles.includes(role)) return next()
-    return res.status(403).json({ message: 'دسترسی به این بخش برای حساب شما مجاز نیست' })
+export async function panelPermissions(req) {
+  if (req.panelPermissions) return req.panelPermissions
+  const user = req.user
+  let perms = permissionsOf(user)
+  if (perms.length && user.role === 'USER' && (req.authVia === 'otp' || !(await isIpAllowed(req)))) perms = []
+  req.panelPermissions = perms
+  return perms
+}
+
+/** Whether this request holds `key`; after allow() or panelPermissions() has run. */
+export const hasPermission = (req, key) => Boolean(req.panelPermissions?.includes(key))
+
+/**
+ * Lets through any account holding one of the permissions given (lib/roles.js
+ * PERMISSIONS); the admin holds them all. Used after authRequired.
+ */
+export function allow(...keys) {
+  return async (req, res, next) => {
+    try {
+      const perms = await panelPermissions(req)
+      if (keys.some((k) => perms.includes(k))) return next()
+      return res.status(403).json({ message: 'دسترسی به این بخش برای حساب شما مجاز نیست' })
+    } catch (e) {
+      next(e)
+    }
   }
 }

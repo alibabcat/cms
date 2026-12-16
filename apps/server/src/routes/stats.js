@@ -1,11 +1,11 @@
 import { Router } from 'express'
 import { prisma } from '../config.js'
-import { authRequired, adminOnly } from '../middleware/auth.js'
+import { authRequired, allow } from '../middleware/auth.js'
 import { getPublishedEvents } from '../lib/catalogue.js'
 
 const router = Router()
 
-router.get('/', authRequired, adminOnly, async (req, res) => {
+router.get('/', authRequired, allow('dashboard'), async (req, res) => {
   // The catalogue is a static file, not a table — see lib/catalogue.js.
   const events = (await getPublishedEvents()).length
 
@@ -41,7 +41,7 @@ router.get('/', authRequired, adminOnly, async (req, res) => {
  *        &from=ISO  &to=ISO       (optional date range)
  * Returns: [{ bucket: 'YYYY-MM-DD HH:00', count, revenue }, ...]
  */
-router.get('/revenue', authRequired, adminOnly, async (req, res) => {
+router.get('/revenue', authRequired, allow('dashboard'), async (req, res) => {
   const period = ['hour', 'day', 'month'].includes(req.query.period) ? req.query.period : 'day'
   const from = req.query.from ? new Date(req.query.from) : null
   const to = req.query.to ? new Date(req.query.to) : null

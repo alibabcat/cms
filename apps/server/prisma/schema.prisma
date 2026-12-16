@@ -24,6 +24,9 @@ model User {
   // "USER", "ADMIN", or a staff role from lib/roles.js ("EDITOR", "ANALYST"). A staff
   // account signs in to /admin with `email` as its username and the bcrypt `password`.
   role      String    @default("USER")
+  // A «کاربر پنل» (routes/panel-users.js): the /admin sections this SSO-linked account
+  // may open, keys of lib/roles.js PERMISSIONS. Empty for everyone else.
+  permissions String[] @default([])
   createdAt DateTime  @default(now())
   nationalCode String?
   birthDate    String?

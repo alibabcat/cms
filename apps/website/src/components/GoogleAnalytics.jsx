@@ -7,8 +7,9 @@ import { usePathname, useSearchParams } from 'next/navigation'
 // next.config.mjs `env`; without it nothing below renders and GA never loads.
 export const GA_ID = process.env.NEXT_PUBLIC_GA_ID || ''
 
-// Same rule as AttributionCapture: the admin panel is not the public site.
-const UNTRACKED = /^\/(admin|api)(\/|$)/
+// The admin panel is not the public site (same rule as AttributionCapture), and
+// /test is a sandbox kept out of Google entirely.
+const UNTRACKED = /^\/(admin|api|test)(\/|$)/
 
 /**
  * The gtag scripts, for <head>. `type="text/partytown"` keeps the browser from

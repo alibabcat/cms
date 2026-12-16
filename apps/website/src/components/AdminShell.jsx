@@ -27,42 +27,46 @@ import {
   FiUserCheck,
   FiLink,
   FiPieChart,
+  FiShield,
 } from 'react-icons/fi'
 
-// Each page and who may open it (server lib/roles.js): an editor works on content, an
-// analyst reads the «الان وقتشه» report; the admin sees everything.
+// Each page and the permission that opens it (server lib/roles.js PERMISSIONS); the
+// admin holds them all. A page with no `perm` is the admin's alone.
 const NAV = [
-  { href: '/admin', exact: true, Icon: FiGrid, label: 'داشبورد', roles: ['ADMIN'] },
-  { href: '/admin/articles', Icon: FiFileText, label: 'مقالات', roles: ['ADMIN'] },
-  { href: '/admin/orders', Icon: FiShoppingBag, label: 'سفارش‌ها', roles: ['ADMIN'] },
-  { href: '/admin/checkout-errors', Icon: FiAlertTriangle, label: 'خطاهای پرداخت', roles: ['ADMIN'] },
-  { href: '/admin/messages', Icon: FiMessageSquare, label: 'پیام‌ها', roles: ['ADMIN'] },
-  { href: '/admin/notifications', Icon: FiBell, label: 'اطلاعیه‌ها', roles: ['ADMIN'] },
-  { href: '/admin/instructors', Icon: FiAward, label: 'مدرسین', roles: ['ADMIN', 'EDITOR'] },
-  { href: '/admin/students', Icon: FiVideo, label: 'دانشجویان', roles: ['ADMIN', 'EDITOR'] },
-  { href: '/admin/instructor-report', Icon: FiBarChart2, label: 'گزارش الان وقتشه', roles: ['ADMIN', 'ANALYST'] },
-  { href: '/admin/page-report', Icon: FiTrendingUp, label: 'بازدید صفحات و کمپین‌ها', roles: ['ADMIN', 'ANALYST'] },
-  { href: '/admin/links', Icon: FiLink, label: 'لینک‌های کوتاه', roles: ['ADMIN', 'ANALYST'] },
-  { href: '/admin/link-report', Icon: FiPieChart, label: 'گزارش لینک‌های کوتاه', roles: ['ADMIN', 'ANALYST'] },
-  { href: '/admin/questionnaires', Icon: FiClipboard, label: 'پرسشنامه‌ها', roles: ['ADMIN'] },
-  { href: '/admin/users', Icon: FiUsers, label: 'کاربران', roles: ['ADMIN'] },
-  { href: '/admin/staff', Icon: FiUserCheck, label: 'همکاران و تاریخچه', roles: ['ADMIN'] },
-  { href: '/admin/coupons', Icon: FiTag, label: 'کدهای تخفیف', roles: ['ADMIN'] },
-  { href: '/admin/settings', Icon: FiSettings, label: 'تنظیمات', roles: ['ADMIN'] },
+  { href: '/admin', exact: true, Icon: FiGrid, label: 'داشبورد', perm: 'dashboard' },
+  { href: '/admin/articles', Icon: FiFileText, label: 'مقالات', perm: 'articles' },
+  { href: '/admin/orders', Icon: FiShoppingBag, label: 'سفارش‌ها', perm: 'orders' },
+  { href: '/admin/checkout-errors', Icon: FiAlertTriangle, label: 'خطاهای پرداخت', perm: 'checkout-errors' },
+  { href: '/admin/messages', Icon: FiMessageSquare, label: 'پیام‌ها', perm: 'messages' },
+  { href: '/admin/notifications', Icon: FiBell, label: 'اطلاعیه‌ها', perm: 'notifications' },
+  { href: '/admin/instructors', Icon: FiAward, label: 'مدرسین', perm: 'instructors' },
+  { href: '/admin/students', Icon: FiVideo, label: 'دانشجویان', perm: 'students' },
+  { href: '/admin/instructor-report', Icon: FiBarChart2, label: 'گزارش الان وقتشه', perm: 'instructor-report' },
+  { href: '/admin/page-report', Icon: FiTrendingUp, label: 'بازدید صفحات و کمپین‌ها', perm: 'page-report' },
+  { href: '/admin/links', Icon: FiLink, label: 'لینک‌های کوتاه', perm: 'links' },
+  { href: '/admin/link-report', Icon: FiPieChart, label: 'گزارش لینک‌های کوتاه', perm: 'link-report' },
+  { href: '/admin/questionnaires', Icon: FiClipboard, label: 'پرسشنامه‌ها', perm: 'questionnaires' },
+  { href: '/admin/users', Icon: FiUsers, label: 'کاربران', perm: 'users' },
+  { href: '/admin/panel-users', Icon: FiShield, label: 'کاربران پنل' },
+  { href: '/admin/staff', Icon: FiUserCheck, label: 'همکاران و تاریخچه' },
+  { href: '/admin/coupons', Icon: FiTag, label: 'کدهای تخفیف', perm: 'coupons' },
+  { href: '/admin/settings', Icon: FiSettings, label: 'تنظیمات' },
 ]
-const PANEL_ROLES = ['ADMIN', 'EDITOR', 'ANALYST']
 
-/** Whether `role` may open `path`: the most specific nav entry that covers it decides. */
-function mayOpen(role, path) {
+const allowed = (access, entry) => (entry.perm ? access.permissions.includes(entry.perm) : access.role === 'ADMIN')
+
+/** Whether `access` may open `path`: the most specific nav entry that covers it decides. */
+function mayOpen(access, path) {
   const entry = NAV.filter((n) => (n.exact ? path === n.href : path === n.href || path.startsWith(`${n.href}/`)))
     .sort((a, b) => b.href.length - a.href.length)[0]
-  return !entry || entry.roles.includes(role)
+  return !entry || allowed(access, entry)
 }
 
 export default function AdminShell({ children }) {
   const router = useRouter()
   const pathname = usePathname()
-  const [role, setRole] = useState(null)
+  // { role, permissions } from /auth/me, once the server has answered.
+  const [access, setAccess] = useState(null)
   const [mobileOpen, setMobileOpen] = useState(false)
   // The session is an HttpOnly cookie the page cannot see, so the check runs
   // after mount; `authed` stays null until the server has answered.
@@ -76,13 +80,13 @@ export default function AdminShell({ children }) {
       try {
         const me = await api.get('/auth/me')
         if (cancelled) return
-        if (PANEL_ROLES.includes(me.role)) {
-          setRole(me.role)
+        if (me.permissions?.length) {
+          setAccess({ role: me.role, permissions: me.permissions })
           setAuthed(true)
           return
         }
-        // Signed in, just not an admin (a student's SSO session): the admin login,
-        // whose password sign-in replaces that session.
+        // Signed in without panel access (a student's SSO session): the admin login,
+        // which says so and offers the other sign-ins.
         router.replace('/admin/login')
       } catch {
         if (cancelled) return
@@ -97,14 +101,14 @@ export default function AdminShell({ children }) {
     }
   }, [router])
 
-  // A staff account that lands on a page it may not use goes to its first page.
+  // An account that lands on a page it may not use goes to its first page.
   useEffect(() => {
-    if (!role || mayOpen(role, pathname)) return
-    const first = NAV.find((n) => n.roles.includes(role))
+    if (!access || mayOpen(access, pathname)) return
+    const first = NAV.find((n) => allowed(access, n))
     if (first) router.replace(first.href)
-  }, [role, pathname, router])
+  }, [access, pathname, router])
 
-  const links = NAV.filter((n) => role && n.roles.includes(role))
+  const links = access ? NAV.filter((n) => allowed(access, n)) : []
 
   async function logout() {
     await clearSession()
@@ -210,8 +214,8 @@ export default function AdminShell({ children }) {
       </aside>
 
       <div className="admin-main">
-        <PanelRoleContext.Provider value={role}>
-          {mayOpen(role, pathname) ? children : null}
+        <PanelRoleContext.Provider value={access}>
+          {mayOpen(access, pathname) ? children : null}
         </PanelRoleContext.Provider>
       </div>
     </div>

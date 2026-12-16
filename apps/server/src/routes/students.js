@@ -1,9 +1,8 @@
 import { Router } from 'express'
 import { prisma } from '../config.js'
-import { authRequired, adminOnly, allowRoles } from '../middleware/auth.js'
+import { authRequired, adminOnly, allow, hasPermission } from '../middleware/auth.js'
 import { cleanStudent, cleanVideo, publicVideos, videoPublishBlocker } from '../lib/instructors.js'
 import { audit, changedFields } from '../lib/audit.js'
-import { canPublish } from '../lib/roles.js'
 import { toCsv, sendCsv } from '../lib/csv.js'
 import { erpTeachers } from '../lib/erp-teachers.js'
 
@@ -17,17 +16,18 @@ import { erpTeachers } from '../lib/erp-teachers.js'
 // (videoPublishBlocker, SV-13).
 
 const router = Router()
-const editors = [authRequired, allowRoles('EDITOR')]
+const editors = [authRequired, allow('students')]
+const canPublish = (req) => hasPermission(req, 'publish')
 
 /** An editor's write: anything they set to APPROVED/PUBLISHED is refused. */
 function statusAllowed(req, data) {
-  return !data.status || data.status === 'DRAFT' || canPublish(req.user?.role)
+  return !data.status || data.status === 'DRAFT' || canPublish(req)
 }
 const NOT_YOURS = 'تأیید و انتشار فقط با مدیر است'
 
 /** An editor's change to an approved or published row sends it back to draft for review. */
 function backToDraft(req, before, data) {
-  if (!canPublish(req.user?.role) && before.status !== 'DRAFT') data.status = 'DRAFT'
+  if (!canPublish(req) && before.status !== 'DRAFT') data.status = 'DRAFT'
 }
 
 function notFound(res, e, what) {
@@ -118,7 +118,7 @@ router.put('/:id', ...editors, async (req, res) => {
 router.delete('/:id', ...editors, async (req, res) => {
   const before = await prisma.student.findUnique({ where: { id: Number(req.params.id) } })
   if (!before) return res.status(404).json({ message: 'دانشجو یافت نشد' })
-  if (before.status !== 'DRAFT' && !canPublish(req.user?.role)) return res.status(403).json({ message: 'حذف دانشجوی تأییدشده فقط با مدیر است' })
+  if (before.status !== 'DRAFT' && !canPublish(req)) return res.status(403).json({ message: 'حذف دانشجوی تأییدشده فقط با مدیر است' })
   try {
     await prisma.student.delete({ where: { id: before.id } })
     await audit(req, 'student.delete', 'student', before.id, before.name)
@@ -173,7 +173,7 @@ router.put('/videos/:videoId', ...editors, async (req, res) => {
 router.delete('/videos/:videoId', ...editors, async (req, res) => {
   const before = await prisma.studentVideo.findUnique({ where: { id: Number(req.params.videoId) } })
   if (!before) return res.status(404).json({ message: 'ویدئو یافت نشد' })
-  if (before.status !== 'DRAFT' && !canPublish(req.user?.role)) return res.status(403).json({ message: 'حذف ویدئوی تأییدشده فقط با مدیر است' })
+  if (before.status !== 'DRAFT' && !canPublish(req)) return res.status(403).json({ message: 'حذف ویدئوی تأییدشده فقط با مدیر است' })
   try {
     await prisma.studentVideo.delete({ where: { id: before.id } })
     await audit(req, 'video.delete', 'video', before.id, before.title)

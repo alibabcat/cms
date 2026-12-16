@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { prisma } from '../config.js'
-import { authRequired, adminOnly } from '../middleware/auth.js'
+import { authRequired, allow } from '../middleware/auth.js'
 import { normalizePhone } from '../services/ippanel.js'
 import { isPanelRole } from '../lib/roles.js'
 import { searchSsoAccounts, lookupSsoAccount, createSsoAccount } from '../services/sso.js'
@@ -95,7 +95,7 @@ function summarize(orders) {
 }
 
 // ---------- Admin: registrations and who bought what ----------
-router.get('/admin/all', authRequired, adminOnly, async (req, res) => {
+router.get('/admin/all', authRequired, allow('users'), async (req, res) => {
   const [accounts, orders, questionnaires] = await Promise.all([
     prisma.user.findMany({
       where: { role: 'USER' },
@@ -205,7 +205,7 @@ async function withLocalLinks(accounts) {
   }))
 }
 
-router.get('/admin/sso-search', authRequired, adminOnly, async (req, res) => {
+router.get('/admin/sso-search', authRequired, allow('users'), async (req, res) => {
   const q = String(req.query.q || '').trim()
   if (q.length < 3) return res.json({ accounts: [] })
   try {
@@ -248,7 +248,7 @@ async function linkToSso(user, sub) {
   return { user: updated, outcome }
 }
 
-router.post('/admin/sso-link-all', authRequired, adminOnly, async (req, res) => {
+router.post('/admin/sso-link-all', authRequired, allow('users'), async (req, res) => {
   const users = await prisma.user.findMany({ where: { role: 'USER', ssoId: null }, orderBy: { id: 'asc' } })
   const results = []
   // One at a time: each may create an SSO account, and the next must see it.
@@ -263,7 +263,7 @@ router.post('/admin/sso-link-all', authRequired, adminOnly, async (req, res) => 
   res.json({ results })
 })
 
-router.post('/admin/:id/sso-link', authRequired, adminOnly, async (req, res) => {
+router.post('/admin/:id/sso-link', authRequired, allow('users'), async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: Number(req.params.id) } })
   if (!user) return res.status(404).json({ message: 'کاربر یافت نشد' })
   const sub = typeof req.body?.sub === 'string' && req.body.sub.trim() ? req.body.sub.trim() : undefined

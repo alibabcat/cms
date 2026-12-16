@@ -1,14 +1,16 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '@/lib/api.js'
 import { FiEye, FiEyeOff } from 'react-icons/fi'
 import { Input } from '@/components/ui/input'
 
 /**
- * Panel sign-in. The public site signs in with an OTP on a phone; the admin
- * panel does not — it takes the username and password set in the root .env
- * (ADMIN_USERNAME / ADMIN_PASSWORD) and posts them to /auth/admin-login.
+ * Panel sign-in, two ways:
+ *  - username and password: the .env admin (ADMIN_USERNAME / ADMIN_PASSWORD) or a
+ *    staff account, posted to /auth/admin-login;
+ *  - «ورود با حساب کیاوش»: a «کاربر پنل» (server routes/panel-users.js) signs in
+ *    through the KiaWosch SSO and comes back to /admin.
  */
 export default function AdminLoginView() {
   const [username, setUsername] = useState('')
@@ -16,6 +18,18 @@ export default function AdminLoginView() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  // Already signed in (e.g. through the SSO) but with no panel access: say so.
+  const [signedInAs, setSignedInAs] = useState(null)
+
+  useEffect(() => {
+    api
+      .get('/auth/me')
+      .then((me) => {
+        if (me.permissions?.length) window.location.replace('/admin')
+        else setSignedInAs(me.name || me.phone || 'حساب فعلی')
+      })
+      .catch(() => {})
+  }, [])
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -52,6 +66,16 @@ export default function AdminLoginView() {
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
+        {signedInAs && !error && (
+          <div className="alert alert-error">
+            شما با «{signedInAs}» وارد شده‌اید، اما این حساب به پنل مدیریت دسترسی ندارد.
+          </div>
+        )}
+
+        <a className="btn btn-outline" style={{ width: '100%', justifyContent: 'center', marginBottom: 16 }} href={`/api/auth/sso/start?next=/admin${signedInAs ? '&prompt=login' : ''}`}>
+          ورود با حساب کیاوش (SSO)
+        </a>
+        <div className="muted" style={{ textAlign: 'center', fontSize: 12.5, marginBottom: 12 }}>یا با نام کاربری و رمز عبور</div>
 
         <form onSubmit={handleSubmit}>
           <div className="field">
