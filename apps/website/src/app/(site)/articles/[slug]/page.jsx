@@ -100,7 +100,7 @@ export default async function ArticlePage({ params }) {
               <img src={article.cover} alt={article.title} style={{ width: '100%', maxHeight: 420, objectFit: 'cover', display: 'block' }} />
             </Reveal>
           )}
-          <Reveal className="content">
+          <Reveal className="content article-body">
             <Content />
           </Reveal>
         </div>

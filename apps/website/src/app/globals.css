@@ -133,6 +133,8 @@
   --emerald: #07543a;
   --emerald-light: #0d6d4d;
   --emerald-dark: #03291f;
+  /* Emerald for text: --emerald is too dark to read on this background. */
+  --emerald-text: #34c38f;
 
   /* Metallic Amber-Gold — bronze anchors with a narrow champagne highlight.
      No lemon/banana yellows: those are what read "cheap" on screen. */
@@ -165,6 +167,7 @@
   --emerald: #07543a;
   --emerald-light: #0d6d4d;
   --emerald-dark: #03291f;
+  --emerald-text: var(--emerald);
 
   --gold: #a07c1e;
   --gold-light: #c9a137;
@@ -1221,6 +1224,16 @@ input, textarea, select { font-family: inherit; }
   border-inline-start: 3px solid var(--gold-mid); border-radius: 8px; color: var(--muted);
 }
 .content blockquote p:last-child { margin-bottom: 0; }
+/* Articles: emerald, not the gold gradient, for headings, bold text and links. */
+.article-body h2,
+.article-body h3,
+.article-body strong,
+.article-body a {
+  background: none;
+  color: var(--emerald-text);
+}
+.article-body a { text-decoration-color: color-mix(in srgb, var(--emerald-text) 55%, transparent); }
+.article-body blockquote { border-inline-start-color: var(--emerald-text); }
 
 /* ---------- forms ---------- */
 .form-card { max-width: 520px; margin: 0 auto; text-align: right; }
