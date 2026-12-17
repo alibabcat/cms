@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { FiSearch, FiInfo, FiX, FiExternalLink } from 'react-icons/fi'
+import { FiSearch, FiInfo, FiX, FiExternalLink, FiChevronRight, FiChevronLeft } from 'react-icons/fi'
 import { DateObject } from 'react-multi-date-picker'
 import persian from 'react-date-object/calendars/persian'
 import persian_fa from 'react-date-object/locales/persian_fa'
@@ -32,14 +32,39 @@ function toIso(jalali) {
 const noTitle = <span className="muted">بدون عنوان</span>
 const rowButton = { cursor: 'pointer' }
 
-function Table({ head, children, empty }) {
+const PAGE_SIZES = [10, 25, 50]
+
+// A table of `rows`, `size` to a page, each drawn by `row`. The page goes back to the
+// first when the rows change (a new range or pick).
+function Table({ head, rows, row }) {
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(PAGE_SIZES[0])
+  useEffect(() => setPage(0), [rows])
+  const pages = Math.max(1, Math.ceil(rows.length / size))
+  const at = Math.min(page, pages - 1)
+  const shown = rows.slice(at * size, at * size + size)
   return (
     <div className="table-wrap">
       <table>
         <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{children}</tbody>
+        <tbody>{shown.map(row)}</tbody>
       </table>
-      {empty && <div className="empty">در این بازه داده‌ای نیست</div>}
+      {!rows.length && <div className="empty">در این بازه داده‌ای نیست</div>}
+      {rows.length > PAGE_SIZES[0] && (
+        <div className="row-between" style={{ flexWrap: 'wrap', gap: 8, padding: '10px 4px 0', fontSize: 12.5 }}>
+          <span className="muted">
+            {fa(at * size + 1)}–{fa(at * size + shown.length)} از {fa(rows.length)}
+          </span>
+          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+            <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(0) }} aria-label="تعداد ردیف در هر صفحه" style={{ fontSize: 12.5, padding: '2px 6px' }}>
+              {PAGE_SIZES.map((n) => <option key={n} value={n}>{fa(n)} ردیف</option>)}
+            </select>
+            <button type="button" className="btn btn-outline btn-sm" disabled={at === 0} onClick={() => setPage(at - 1)} aria-label="صفحه قبل"><FiChevronRight /></button>
+            <span>صفحه {fa(at + 1)} از {fa(pages)}</span>
+            <button type="button" className="btn btn-outline btn-sm" disabled={at >= pages - 1} onClick={() => setPage(at + 1)} aria-label="صفحه بعد"><FiChevronLeft /></button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -77,12 +102,16 @@ export default function AdminLinkReport() {
     load()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const totals = report?.totals || { links: 0, clicks: 0, paid: 0, revenue: 0 }
+  const totals = report?.totals || { links: 0, clicks: 0, paid: 0, revenue: 0, qStarted: 0, qCompleted: 0 }
   const byTitle = report?.byTitle || []
   const byLink = report?.byLink || []
   const visitors = byTitle.reduce((n, t) => n + t.visitors, 0)
   const pickLabel = pick?.link ? `لینک: /l/${pick.link}` : pick ? `عنوان: ${pick.title || 'بدون عنوان'}` : ''
-  const shownLinks = pick && !pick.link ? byLink.filter((l) => l.title === pick.title) : byLink
+  const shownLinks = pick && !pick.link ? byLink.filter((l) => l.title === pick.title) : pick?.link ? byLink.filter((l) => l.slug === pick.link) : byLink
+  // The questionnaire table: links to this site, the ones that brought a questionnaire first.
+  const questionnaireLinks = shownLinks
+    .filter((l) => !l.external)
+    .sort((a, b) => b.qCompleted - a.qCompleted || b.qStarted - a.qStarted || b.clicks - a.clicks)
 
   return (
     <>
@@ -118,7 +147,7 @@ export default function AdminLinkReport() {
           <div className="card" style={{ fontSize: 12.5, lineHeight: 1.9, background: 'var(--bg-2)', textAlign: 'start', padding: 14 }}>
             <FiInfo style={{ verticalAlign: -2, color: 'var(--gold)' }} /> «کلیک» هر باز شدن لینک کوتاه است (ربات‌های پیش‌نمایش شمرده نمی‌شوند).
             «بازدیدکننده» مرورگری است که با این لینک وارد سایت شده و در این بازه صفحه‌ای دیده است؛ لینک تا ۳۰ روز روی بازدیدهای بعدی او می‌ماند، مگر با لینک دیگری برگردد.
-            «فرم» یعنی بازدیدکنندگانی که فرمی فرستاده‌اند، و «پرداخت» سفارش‌های موفقی است که آخرین لینک خریدار همین لینک بوده.
+            «فرم» یعنی بازدیدکنندگانی که فرمی فرستاده‌اند، «پرسشنامه» یعنی پرسشنامه‌ای که مرورگرش هنوز این لینک را داشته، و «پرداخت» سفارش‌های موفقی است که آخرین لینک خریدار همین لینک بوده.
             لینک به سایت دیگر فقط کلیک دارد. لینک‌هایی که «عنوان» یکسان دارند با هم جمع می‌شوند؛ روی هر ردیف بزنید تا روند و صفحه‌ها به آن محدود شود.
           </div>
 
@@ -128,6 +157,9 @@ export default function AdminLinkReport() {
               ['بازدیدکننده از لینک‌ها', fa(visitors)],
               ['عنوان‌ها', fa(byTitle.length)],
               ['لینک‌ها', fa(totals.links)],
+              ['پرسشنامه شروع‌شده', fa(totals.qStarted)],
+              ['پرسشنامه تکمیل‌شده', fa(totals.qCompleted)],
+              ['نرخ تکمیل از کلیک', pct(totals.qCompleted, totals.clicks)],
               ['سفارش پرداخت‌شده', fa(totals.paid)],
               ['مبلغ پرداخت‌شده', money(totals.revenue)],
             ].map(([label, value]) => (
@@ -155,8 +187,7 @@ export default function AdminLinkReport() {
           </Panel>
 
           <Panel title="به تفکیک عنوان" sub="لینک‌هایی که عنوان یکسان دارند با هم؛ هر بازدیدکننده در هر عنوان یک بار شمرده می‌شود">
-            <Table head={['عنوان', 'لینک‌ها', 'کلیک', 'بازدیدکننده', 'بازدید صفحه', 'فرم', 'نرخ فرم', 'پرداخت', 'مبلغ']} empty={!byTitle.length}>
-              {byTitle.map((t) => (
+            <Table head={['عنوان', 'لینک‌ها', 'کلیک', 'بازدیدکننده', 'بازدید صفحه', 'فرم', 'نرخ فرم', 'پرسشنامه تکمیل‌شده', 'پرداخت', 'مبلغ']} rows={byTitle} row={(t) => (
                 <tr key={t.title || '-'} style={rowButton} onClick={() => choose({ title: t.title })}>
                   <td style={{ textAlign: 'start' }}>{t.title ? <strong>{t.title}</strong> : noTitle}</td>
                   <td>{fa(t.links)}</td>
@@ -165,16 +196,15 @@ export default function AdminLinkReport() {
                   <td>{fa(t.views)}</td>
                   <td>{fa(t.submitters)}</td>
                   <td>{pct(t.submitters, t.visitors)}</td>
+                  <td>{fa(t.qCompleted)}</td>
                   <td>{fa(t.paid)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{money(t.revenue)}</td>
                 </tr>
-              ))}
-            </Table>
+              )} />
           </Panel>
 
           <Panel title={pick && !pick.link ? `لینک‌های «${pick.title || 'بدون عنوان'}»` : 'به تفکیک لینک'} sub="هر لینک کوتاه جداگانه">
-            <Table head={['لینک', 'عنوان', 'مقصد', 'کمپین', 'کلیک', 'بازدیدکننده', 'بازدید صفحه', 'فرم', 'پرداخت', 'مبلغ']} empty={!shownLinks.length}>
-              {shownLinks.map((l) => (
+            <Table head={['لینک', 'عنوان', 'مقصد', 'کمپین', 'کلیک', 'بازدیدکننده', 'بازدید صفحه', 'فرم', 'پرداخت', 'مبلغ']} rows={shownLinks} row={(l) => (
                 <tr key={l.id} style={{ ...rowButton, ...(l.active ? {} : { opacity: 0.6 }) }} onClick={() => choose({ link: l.slug })}>
                   <td style={{ textAlign: 'start' }}><strong dir="ltr" style={{ fontFamily: 'monospace', color: 'var(--gold)' }}>/l/{l.slug}</strong></td>
                   <td style={{ textAlign: 'start' }}>{l.title || noTitle}</td>
@@ -190,13 +220,29 @@ export default function AdminLinkReport() {
                   <td>{l.external ? '—' : fa(l.paid)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{l.external ? '—' : money(l.revenue)}</td>
                 </tr>
-              ))}
-            </Table>
+              )} />
+          </Panel>
+
+          <Panel title={pick ? `پرسشنامه — ${pickLabel}` : 'پرسشنامه به تفکیک لینک'} sub="از کسانی که روی لینک زدند، چند نفر پرسشنامه را شروع و تکمیل کردند (پرسشنامه‌هایی که در این بازه شروع شده‌اند)">
+            <Table head={['لینک', 'عنوان', 'کمپین', 'کلیک', 'بازدیدکننده', 'شروع پرسشنامه', 'تکمیل پرسشنامه', 'نفر (شماره یکتا)', 'نرخ تکمیل از کلیک', 'نرخ تکمیل از بازدیدکننده', 'نرخ تکمیل از شروع']} rows={questionnaireLinks} row={(l) => (
+                <tr key={l.id} style={{ ...rowButton, ...(l.active ? {} : { opacity: 0.6 }) }} onClick={() => choose({ link: l.slug })}>
+                  <td style={{ textAlign: 'start' }}><strong dir="ltr" style={{ fontFamily: 'monospace', color: 'var(--gold)' }}>/l/{l.slug}</strong></td>
+                  <td style={{ textAlign: 'start' }}>{l.title || noTitle}</td>
+                  <td dir="ltr" style={{ textAlign: 'start', fontSize: 12 }}>{[l.source, l.campaign].filter(Boolean).join(' / ') || '—'}</td>
+                  <td>{fa(l.clicks)}</td>
+                  <td>{fa(l.visitors)}</td>
+                  <td>{fa(l.qStarted)}</td>
+                  <td><strong>{fa(l.qCompleted)}</strong></td>
+                  <td>{fa(l.qPeople)}</td>
+                  <td>{pct(l.qCompleted, l.clicks)}</td>
+                  <td>{pct(l.qCompleted, l.visitors)}</td>
+                  <td>{pct(l.qCompleted, l.qStarted)}</td>
+                </tr>
+              )} />
           </Panel>
 
           <Panel title={pick ? `صفحه‌های بازدیدشده — ${pickLabel}` : 'صفحه‌های بازدیدشده'} sub="صفحه‌هایی که بازدیدکنندگانِ آمده از لینک‌ها دیدند، و فرم‌هایی که آنجا فرستادند">
-            <Table head={['صفحه', 'بازدیدکننده', 'بازدید', 'فرم ارسال‌شده']} empty={!report.pages.length}>
-              {report.pages.map((p) => (
+            <Table head={['صفحه', 'بازدیدکننده', 'بازدید', 'فرم ارسال‌شده']} rows={report.pages} row={(p) => (
                 <tr key={p.path}>
                   <td dir="ltr" style={{ textAlign: 'start', wordBreak: 'break-all' }}>
                     {p.path} <a href={p.path} target="_blank" rel="noreferrer" className="muted" style={{ fontSize: 11 }}>↗</a>
@@ -205,8 +251,7 @@ export default function AdminLinkReport() {
                   <td>{fa(p.views)}</td>
                   <td>{fa(p.submitters)}</td>
                 </tr>
-              ))}
-            </Table>
+              )} />
           </Panel>
         </div>
       )}

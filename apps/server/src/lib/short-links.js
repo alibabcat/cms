@@ -92,7 +92,7 @@ export function destination(link) {
   if (link.addUtm !== false) for (const [key, param] of UTM_FIELDS) if (link[key]) url.searchParams.set(param, link[key])
   // A page of this site also learns which link it was: the browser keeps utm_link with
   // the campaign (website lib/attribution.js), so the visit, its forms and its orders are
-  // reported per link and per title (/admin/link-report). Another website gets nothing extra.
+  // reported per link and per title (/admin/reports?tab=links). Another website gets nothing extra.
   if (local && link.slug) url.searchParams.set('utm_link', link.slug)
   return local ? `${url.pathname}${url.search}${url.hash}` : url.toString()
 }
@@ -131,11 +131,12 @@ export const titleKey = (link) => String(link.title || '').trim().replace(/\s+/g
  * per title, since one person may come through two links of it). `orders`: { slug, paid,
  * revenue }, credited to the last short link the buyer came through.
  */
-export function linkReportRows({ links, clicks, visits, titleVisits, orders }) {
+export function linkReportRows({ links, clicks, visits, titleVisits, orders, questionnaires = [] }) {
   const clickBy = new Map(clicks.map((c) => [c.linkId, c.clicks]))
   const visitBy = new Map(visits.map((v) => [v.key, v]))
   const titleVisitBy = new Map(titleVisits.map((v) => [v.key, v]))
   const orderBy = new Map(orders.map((o) => [o.slug, o]))
+  const questionnaireBy = new Map(questionnaires.map((q) => [q.slug, q]))
   const counts = (v = {}) => ({ visitors: v.visitors || 0, views: v.views || 0, submitters: v.submitters || 0, forms: v.forms || 0 })
 
   const byLink = links.map((l) => ({
@@ -151,12 +152,18 @@ export function linkReportRows({ links, clicks, visits, titleVisits, orders }) {
     ...counts(visitBy.get(l.slug)),
     paid: orderBy.get(l.slug)?.paid || 0,
     revenue: Number(orderBy.get(l.slug)?.revenue || 0),
+    qStarted: questionnaireBy.get(l.slug)?.started || 0,
+    qCompleted: questionnaireBy.get(l.slug)?.completed || 0,
+    qPeople: questionnaireBy.get(l.slug)?.people || 0,
   }))
 
   const groups = new Map()
   for (const row of byLink) {
-    const g = groups.get(row.title) || { title: row.title, links: 0, clicks: 0, paid: 0, revenue: 0, ...counts(titleVisitBy.get(row.title)) }
+    const g = groups.get(row.title) || { title: row.title, links: 0, clicks: 0, paid: 0, revenue: 0, qStarted: 0, qCompleted: 0, qPeople: 0, ...counts(titleVisitBy.get(row.title)) }
     g.links += 1
+    g.qStarted += row.qStarted
+    g.qCompleted += row.qCompleted
+    g.qPeople += row.qPeople
     g.clicks += row.clicks
     g.paid += row.paid
     g.revenue += row.revenue

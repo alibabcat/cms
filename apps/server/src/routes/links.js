@@ -83,7 +83,7 @@ router.put('/admin/:id', ...writers, async (req, res) => {
 
 const TEHRAN_DAY = Prisma.sql`to_char((("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tehran'), 'YYYY-MM-DD')`
 
-// ---------- Report: per link and per title (/admin/link-report) ----------
+// ---------- Report: per link and per title (/admin/reports?tab=links) ----------
 // Clicks come from ShortLinkClick. What the visitors did next comes from the events their
 // browser sent while it remembered the link (AnalyticsEvent.shortLink, from utm_link, kept
 // 30 days like the campaign), and paid orders from Order.attribution.utm.utm_link. Only a
@@ -111,13 +111,20 @@ router.get('/admin/report', ...readers, async (req, res) => {
   const pickedEvents = slugs.length ? Prisma.sql`e."shortLink" IN (${Prisma.join(slugs)})` : Prisma.sql`FALSE`
   const pickedClicks = ids.length ? Prisma.sql`"linkId" IN (${Prisma.join(ids)})` : Prisma.sql`FALSE`
 
-  const [clicks, visits, titleVisits, orders, dailyClicks, dailyVisits, pages] = await Promise.all([
+  // Questionnaires started in the range by a browser that still carried the link (attribution.utm.utm_link).
+  const qLink = Prisma.sql`COALESCE("attribution"->'utm'->>'utm_link', '')`
+
+  const [clicks, visits, titleVisits, orders, questionnaires, dailyClicks, dailyVisits, pages] = await Promise.all([
     prisma.$queryRaw`SELECT "linkId", COUNT(*)::int AS clicks FROM "ShortLinkClick" WHERE ${inRange} GROUP BY "linkId"`,
     prisma.$queryRaw`SELECT e."shortLink" AS key, ${tally} FROM "AnalyticsEvent" e WHERE ${events} GROUP BY e."shortLink"`,
     prisma.$queryRaw`SELECT regexp_replace(btrim(l."title"), '\s+', ' ', 'g') AS key, ${tally}
       FROM "AnalyticsEvent" e JOIN "ShortLink" l ON l."slug" = e."shortLink" WHERE ${events} GROUP BY 1`,
     prisma.$queryRaw`SELECT ${orderLink} AS slug, COUNT(*)::int AS paid, COALESCE(SUM("total"), 0)::bigint AS revenue
       FROM "Order" WHERE "status" = 'PAID' AND ${paidAt} >= ${from} AND ${paidAt} < ${to} AND ${orderLink} <> '' GROUP BY 1`,
+    prisma.$queryRaw`SELECT ${qLink} AS slug, COUNT(*)::int AS started,
+        COUNT(*) FILTER (WHERE "status" = 'COMPLETED')::int AS completed,
+        COUNT(DISTINCT "phone") FILTER (WHERE "status" = 'COMPLETED')::int AS people
+      FROM "QuestionnaireSubmission" WHERE ${inRange} AND ${qLink} <> '' GROUP BY 1`,
     prisma.$queryRaw`SELECT ${TEHRAN_DAY} AS day, COUNT(*)::int AS clicks FROM "ShortLinkClick" WHERE ${inRange} AND ${pickedClicks} GROUP BY day`,
     prisma.$queryRaw`SELECT to_char(((e."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tehran'), 'YYYY-MM-DD') AS day,
         COUNT(DISTINCT e."visitorId")::int AS visitors
@@ -128,7 +135,7 @@ router.get('/admin/report', ...readers, async (req, res) => {
       GROUP BY e."path" ORDER BY visitors DESC, views DESC LIMIT 100`,
   ])
 
-  const { byLink, byTitle } = linkReportRows({ links, clicks, visits, titleVisits, orders })
+  const { byLink, byTitle } = linkReportRows({ links, clicks, visits, titleVisits, orders, questionnaires })
   const sum = (rows, k) => rows.reduce((n, r) => n + r[k], 0)
   const visitorsOn = new Map(dailyVisits.map((d) => [d.day, d.visitors]))
   const clicksOn = new Map(dailyClicks.map((d) => [d.day, d.clicks]))
@@ -141,6 +148,8 @@ router.get('/admin/report', ...readers, async (req, res) => {
       clicks: sum(byLink, 'clicks'),
       paid: sum(byLink, 'paid'),
       revenue: sum(byLink, 'revenue'),
+      qStarted: sum(byLink, 'qStarted'),
+      qCompleted: sum(byLink, 'qCompleted'),
     },
     byTitle,
     byLink,

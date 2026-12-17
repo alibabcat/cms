@@ -93,9 +93,12 @@ test('the report adds links up per title, unique visitors counted once per title
     visits: [{ key: 'a', visitors: 8, views: 20, submitters: 2, forms: 2 }, { key: 'b', visitors: 4, views: 6, submitters: 1, forms: 1 }],
     titleVisits: [{ key: 'یلدا اینستاگرام', visitors: 11, views: 26, submitters: 3, forms: 3 }],
     orders: [{ slug: 'a', paid: 1, revenue: 1000000n }, { slug: 'b', paid: 2, revenue: 500000n }],
+    questionnaires: [{ slug: 'a', started: 6, completed: 4, people: 4 }, { slug: 'b', started: 2, completed: 1, people: 1 }],
   })
   assert.deepEqual(byLink.map((l) => [l.slug, l.clicks, l.visitors, l.paid, l.revenue, l.external]), [['a', 10, 8, 1, 1000000, false], ['c', 7, 0, 0, 0, true], ['b', 5, 4, 2, 500000, false]])
   assert.deepEqual(byTitle.map((t) => [t.title, t.links, t.clicks, t.visitors, t.paid, t.revenue]), [['یلدا اینستاگرام', 2, 15, 11, 3, 1500000], ['', 1, 7, 0, 0, 0]])
+  assert.deepEqual(byLink.map((l) => [l.slug, l.qStarted, l.qCompleted]), [['a', 6, 4], ['c', 0, 0], ['b', 2, 1]])
+  assert.deepEqual(byTitle.map((t) => [t.title, t.qStarted, t.qCompleted, t.qPeople]), [['یلدا اینستاگرام', 8, 5, 5], ['', 0, 0, 0]])
 })
 
 test('the report trend lists every day of the range, a quiet day as 0', () => {
