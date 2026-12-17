@@ -1,5 +1,5 @@
 // «الان وقتشه» analytics (BI, SV-10, CRM-03..05 on the site's side): which events the
-// browser may send, how they are cleaned, and the report built from them.
+// browser may send and how they are cleaned.
 //
 // Nothing personal is recorded: a random visitor id the browser keeps, the page, the
 // device class and the campaign it came from. Every visitor is recorded, whatever the
@@ -19,26 +19,6 @@ export const EVENT_NAMES = [
 
 /** What a click was on (lib/site-tracking.js on the site decides). */
 export const CLICK_KINDS = ['internal', 'outbound', 'tel', 'whatsapp', 'telegram', 'instagram', 'email', 'download', 'button']
-
-export const EVENT_LABEL = {
-  course_view: 'بازدید صفحه دوره',
-  picker_view: 'ورود به بخش انتخاب مدرس',
-  card_select: 'انتخاب کارت مدرس',
-  profile_view: 'بازدید پروفایل مدرس',
-  instructor_choose: 'انتخاب مدرس (پیش از ثبت‌نام)',
-  checkout_view: 'ورود به فرم ثبت‌نام',
-  video_play: 'شروع پخش ویدئو',
-  video_complete: 'پایان پخش ویدئو',
-  compare_add: 'افزودن به مقایسه',
-  favorite_add: 'افزودن به علاقه‌مندی',
-  consult_request: 'درخواست مشاوره',
-  page_view: 'بازدید صفحه',
-  page_leave: 'خروج از صفحه',
-  click: 'کلیک',
-  form_start: 'شروع فرم',
-  form_submit: 'ارسال فرم',
-  form_abandon: 'رها کردن فرم',
-}
 
 export const DEVICES = ['mobile', 'tablet', 'desktop']
 export const MAX_EVENTS_PER_REQUEST = 25
@@ -136,47 +116,6 @@ export function reportRange(q = {}, now = new Date()) {
   const to = parse(q.to) ? new Date(parse(q.to).getTime() + day) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + day)
   const from = parse(q.from) || new Date(to.getTime() - 30 * day)
   return from < to ? { from, to } : { from: to, to: from }
-}
-
-/** a / b as a percentage with one decimal, or null when b is 0. */
-export const rate = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null)
-
-/**
- * The per-teacher rows of the report from grouped counts. `groups` are rows of
- * { name, instructor, events, visitors }, as GROUP BY name, instructor returns them.
- * The profile → choice rate (BI-09) divides visitors who chose by visitors who viewed
- * the profile, both counted in the same range.
- */
-export function instructorRows(groups, instructors = []) {
-  const by = new Map()
-  const row = (slug) => {
-    if (!by.has(slug)) by.set(slug, { slug, name: '', counts: {} })
-    return by.get(slug)
-  }
-  for (const i of instructors) row(i.slug).name = i.name
-  for (const g of groups) {
-    if (!g.instructor) continue
-    row(g.instructor).counts[g.name] = { events: Number(g.events) || 0, visitors: Number(g.visitors) || 0 }
-  }
-  return [...by.values()].map((r) => {
-    const v = (n) => r.counts[n]?.visitors || 0
-    const e = (n) => r.counts[n]?.events || 0
-    return {
-      slug: r.slug,
-      name: r.name || r.slug,
-      cardSelects: v('card_select'),
-      profileViews: v('profile_view'),
-      videoPlays: e('video_play'),
-      videoCompletes: e('video_complete'),
-      compareAdds: v('compare_add'),
-      favoriteAdds: v('favorite_add'),
-      chosen: v('instructor_choose'),
-      checkout: v('checkout_view'),
-      consults: e('consult_request'),
-      profileToChoice: rate(v('instructor_choose'), v('profile_view')),
-      choiceToCheckout: rate(v('checkout_view'), v('instructor_choose')),
-    }
-  })
 }
 
 /** Paid orders and revenue summed per campaign, per utm_date, per source and per campaign x date. */

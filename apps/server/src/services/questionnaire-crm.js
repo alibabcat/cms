@@ -1,9 +1,37 @@
 import { sendLeadToCrm } from './crm.js'
 import { visitorJourney } from './visitor-journey.js'
-import { QUESTIONS, TEMPERATURE_LABELS, answerSummary, answerText, questionnaireSnapshot } from '../lib/questionnaire.js'
+import { QUESTIONS, TEMPERATURE_LABELS, answerSummary, answerText, questionnaireSnapshot, scoringModelName } from '../lib/questionnaire.js'
 
 const keyOf = (id) => String(id)
 const pick = (answers, id) => answerText(QUESTIONS.find((q) => q.id === id) || { options: [], type: 'single' }, answers?.[keyOf(id)])
+
+/**
+ * The score fields of one submission as the CRM keeps them on the lead, with the full
+ * snapshot (the CRM reads the temperature from the snapshot first). Sent with the lead,
+ * and alone by services/lead-recompute.js when the scores are worked out again.
+ */
+export function questionnaireScoreValues(submission) {
+  const answers = submission.answers && typeof submission.answers === 'object' ? submission.answers : {}
+  const completed = submission.status === 'COMPLETED'
+  const temperatureLabel = submission.temperature ? TEMPERATURE_LABELS[submission.temperature] || submission.temperature : ''
+  return {
+    education_score: submission.educationScore ?? 0,
+    correct_count: submission.correctCount ?? 0,
+    sales_score: submission.salesScore ?? 0,
+    combined_score: submission.combinedScore ?? 0,
+    lead_temperature: completed ? submission.temperature || '' : 'INCOMPLETE',
+    lead_temperature_label: completed ? temperatureLabel : 'ناتمام',
+    scoring_model: submission.scoringModel || scoringModelName(),
+    questionnaire_snapshot: questionnaireSnapshot(answers, {
+      correctCount: submission.correctCount,
+      educationScore: submission.educationScore,
+      salesScore: submission.salesScore,
+      combinedScore: submission.combinedScore,
+      temperature: submission.temperature,
+      temperatureLabel,
+    }, submission),
+  }
+}
 
 /**
  * Shape one questionnaire submission as a Kiawosch CRM lead. The readable
@@ -38,14 +66,7 @@ export async function sendQuestionnaireLeadToCrm(submission) {
 
   const answerRows = answerSummary(answers)
   const questionValues = Object.fromEntries(answerRows.map((row) => [`q${row.id}`, row.answer]))
-  const snapshot = questionnaireSnapshot(answers, {
-    correctCount: submission.correctCount,
-    educationScore: submission.educationScore,
-    salesScore: submission.salesScore,
-    combinedScore: submission.combinedScore,
-    temperature: submission.temperature,
-    temperatureLabel,
-  }, submission)
+  const scores = questionnaireScoreValues(submission)
 
   const rawCustomValues = {
     form: 'questionnaire',
@@ -53,13 +74,13 @@ export async function sendQuestionnaireLeadToCrm(submission) {
     completion_status: completed ? 'complete' : 'incomplete',
     answered_count: answeredCount,
     question_count: 20,
-    education_score: submission.educationScore ?? 0,
-    correct_count: submission.correctCount ?? 0,
-    sales_score: submission.salesScore ?? 0,
-    combined_score: submission.combinedScore ?? 0,
-    lead_temperature: completed ? submission.temperature || '' : 'INCOMPLETE',
-    lead_temperature_label: completed ? temperatureLabel : 'ناتمام',
-    scoring_model: 'education50-sales50',
+    education_score: scores.education_score,
+    correct_count: scores.correct_count,
+    sales_score: scores.sales_score,
+    combined_score: scores.combined_score,
+    lead_temperature: scores.lead_temperature,
+    lead_temperature_label: scores.lead_temperature_label,
+    scoring_model: scores.scoring_model,
     job_status: pick(answers, 1),
     age_group: pick(answers, 2),
     market_familiarity: pick(answers, 3),
@@ -75,7 +96,7 @@ export async function sendQuestionnaireLeadToCrm(submission) {
     teacher_familiarity: pick(answers, 19),
     post_result_interest: nextInterest,
     ...questionValues,
-    questionnaire_snapshot: snapshot,
+    questionnaire_snapshot: scores.questionnaire_snapshot,
   }
   // CRM duplicates merge customValues key-by-key. An empty answer must not erase
   // a useful value already on the lead from an earlier, more complete submission.

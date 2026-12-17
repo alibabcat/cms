@@ -1,7 +1,6 @@
-import AdminLinkReport from '@/admin/AdminLinkReport.jsx'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'گزارش لینک‌های کوتاه' }
-
+// Merged into /admin/reports; kept so old bookmarks still land.
 export default function Page() {
-  return <AdminLinkReport />
+  redirect('/admin/reports?tab=links')
 }

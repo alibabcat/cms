@@ -19,7 +19,7 @@ const SHORT_LINK_ORIGIN = 'https://kiawosch.com'
 // Short links (server routes/links.js): kiawosch.com/l/<code> → a page of the site or any
 // address, with the UTM tags (utm_date too) added on the way. Every click is counted
 // (link-preview bots are not), and the landing page records the campaign like any UTM
-// link, so its visits show in /admin/page-report. A link is switched off, never deleted.
+// link, so its visits show in /admin/reports. A link is switched off, never deleted.
 
 const fa = (n) => (n == null ? '—' : Number(n).toLocaleString('fa-IR'))
 const faDigits = (s) => String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d])
@@ -311,7 +311,7 @@ export default function AdminLinks() {
       <div className="row-between mb-2">
         <h2 style={{ fontSize: 24, fontWeight: 900 }}>لینک‌های کوتاه</h2>
         <div className="row" style={{ gap: 8 }}>
-          <Link className="btn btn-outline btn-sm" href="/admin/link-report"><FiBarChart2 /> گزارش به تفکیک عنوان و لینک</Link>
+          <Link className="btn btn-outline btn-sm" href="/admin/reports?tab=links"><FiBarChart2 /> گزارش به تفکیک عنوان و لینک</Link>
           <button className="btn btn-gold btn-sm" onClick={() => { setCreated(null); setForm({ ...empty }) }}><FiPlus /> لینک کوتاه جدید</button>
         </div>
       </div>

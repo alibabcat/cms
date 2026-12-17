@@ -35,7 +35,7 @@ test('questionnaire scores correct educational answers and weighted sales answer
   assert.equal(score.temperature, 'HOT')
 })
 
-test('questionnaire combines educational and sales scores equally for temperature', () => {
+test('questionnaire temperature weighs sales readiness above knowledge', () => {
   const answers = answersByIndex({
     9: 2,
     10: 0,
@@ -55,8 +55,18 @@ test('questionnaire combines educational and sales scores equally for temperatur
   assert.equal(score.correctCount, 2)
   assert.equal(score.educationScore, 33)
   assert.equal(score.salesScore, 46)
-  assert.equal(score.combinedScore, 40)
+  assert.equal(score.combinedScore, 43)
   assert.equal(score.temperature, 'LUKEWARM')
+})
+
+test('questionnaire: a ready buyer with little knowledge is still hot', () => {
+  // q9-q14 all wrong, q15-q20 at the readiest answers (as in the full-marks test).
+  const answers = answersByIndex({ 9: 0, 10: 0, 11: 0, 12: 0, 13: 0, 14: 0, 15: 4, 16: 0, 17: 0, 18: 0, 19: 4, 20: 2 })
+  const score = scoreAnswers(answers)
+  assert.equal(score.educationScore, 0)
+  assert.equal(score.salesScore, 100)
+  assert.equal(score.combinedScore, 80)
+  assert.equal(score.temperature, 'HOT')
 })
 
 test('questionnaire validation enforces complete answers and q4 exclusivity', () => {

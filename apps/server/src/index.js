@@ -23,6 +23,7 @@ import ssoRoutes from './routes/sso.js'
 import handoffRoutes from './routes/handoff.js'
 import otpRoutes from './routes/otp.js'
 import questionnaireRoutes from './routes/questionnaire.js'
+import leadRoutes from './routes/leads.js'
 import instructorRoutes from './routes/instructors.js'
 import studentRoutes from './routes/students.js'
 import analyticsRoutes, { ingestEvents } from './routes/analytics.js'
@@ -31,6 +32,7 @@ import staffRoutes from './routes/staff.js'
 import panelUserRoutes from './routes/panel-users.js'
 import { syncStaleQuestionnaireLeads } from './services/questionnaire-sync.js'
 import { retryUnsyncedMessages } from './services/contact-sync.js'
+import { pushLeadScoresToCrm } from './services/lead-score-crm.js'
 
 // Express 4 drops a rejected async handler, and Node then exits on the unhandled
 // rejection: one failing route took the whole API down. Hand it to the error handler.
@@ -79,6 +81,7 @@ app.use('/api/notifications', notificationRoutes)
 app.use('/api/users', userRoutes)
 app.use('/api/events', eventRoutes)
 app.use('/api/questionnaire', questionnaireRoutes)
+app.use('/api/leads', leadRoutes)
 app.use('/api/instructors', instructorRoutes)
 app.use('/api/students', studentRoutes)
 app.use('/api/analytics', analyticsRoutes)
@@ -115,3 +118,6 @@ setInterval(() => syncStaleQuestionnaireLeads().catch((e) => console.error('[que
 
 // Contact-form messages whose CRM delivery failed (network error, CRM down, 5xx).
 setInterval(() => retryUnsyncedMessages().catch((e) => console.error('[messages] CRM retry failed:', e.message)), 5 * 60_000)
+// The site's lead score onto each CRM lead, when switched on in /admin/lead-scoring
+// (services/lead-score-crm.js); only changed scores are written.
+setInterval(() => pushLeadScoresToCrm(), 30 * 60_000)

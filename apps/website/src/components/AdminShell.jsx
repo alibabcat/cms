@@ -23,15 +23,16 @@ import {
   FiVideo,
   FiAlertTriangle,
   FiClipboard,
-  FiBarChart2,
   FiUserCheck,
   FiLink,
-  FiPieChart,
   FiShield,
+  FiThermometer,
+  FiSliders,
 } from 'react-icons/fi'
 
 // Each page and the permission that opens it (server lib/roles.js PERMISSIONS); the
-// admin holds them all. A page with no `perm` is the admin's alone.
+// admin holds them all. A list opens the page for any one of them. A page with no
+// `perm` is the admin's alone.
 const NAV = [
   { href: '/admin', exact: true, Icon: FiGrid, label: 'داشبورد', perm: 'dashboard' },
   { href: '/admin/articles', Icon: FiFileText, label: 'مقالات', perm: 'articles' },
@@ -41,11 +42,12 @@ const NAV = [
   { href: '/admin/notifications', Icon: FiBell, label: 'اطلاعیه‌ها', perm: 'notifications' },
   { href: '/admin/instructors', Icon: FiAward, label: 'مدرسین', perm: 'instructors' },
   { href: '/admin/students', Icon: FiVideo, label: 'دانشجویان', perm: 'students' },
-  { href: '/admin/instructor-report', Icon: FiBarChart2, label: 'گزارش الان وقتشه', perm: 'instructor-report' },
-  { href: '/admin/page-report', Icon: FiTrendingUp, label: 'بازدید صفحات و کمپین‌ها', perm: 'page-report' },
+  // Page visits and short links, one tab each (admin/AdminReports.jsx).
+  { href: '/admin/reports', Icon: FiTrendingUp, label: 'گزارش‌ها', perm: ['page-report', 'link-report'] },
   { href: '/admin/links', Icon: FiLink, label: 'لینک‌های کوتاه', perm: 'links' },
-  { href: '/admin/link-report', Icon: FiPieChart, label: 'گزارش لینک‌های کوتاه', perm: 'link-report' },
   { href: '/admin/questionnaires', Icon: FiClipboard, label: 'پرسشنامه‌ها', perm: 'questionnaires' },
+  { href: '/admin/leads', Icon: FiThermometer, label: 'لیدهای داغ', perm: 'leads' },
+  { href: '/admin/lead-scoring', Icon: FiSliders, label: 'تنظیمات امتیاز لید', perm: 'lead-scoring' },
   { href: '/admin/users', Icon: FiUsers, label: 'کاربران', perm: 'users' },
   { href: '/admin/panel-users', Icon: FiShield, label: 'کاربران پنل' },
   { href: '/admin/staff', Icon: FiUserCheck, label: 'همکاران و تاریخچه' },
@@ -53,7 +55,8 @@ const NAV = [
   { href: '/admin/settings', Icon: FiSettings, label: 'تنظیمات' },
 ]
 
-const allowed = (access, entry) => (entry.perm ? access.permissions.includes(entry.perm) : access.role === 'ADMIN')
+const allowed = (access, entry) =>
+  entry.perm ? [].concat(entry.perm).some((p) => access.permissions.includes(p)) : access.role === 'ADMIN'
 
 /** Whether `access` may open `path`: the most specific nav entry that covers it decides. */
 function mayOpen(access, path) {

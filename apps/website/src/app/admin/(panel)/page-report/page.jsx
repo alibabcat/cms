@@ -1,7 +1,6 @@
-import AdminPageReport from '@/admin/AdminPageReport.jsx'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'بازدید صفحات و کمپین‌ها' }
-
+// Merged into /admin/reports; kept so old bookmarks still land.
 export default function Page() {
-  return <AdminPageReport />
+  redirect('/admin/reports')
 }

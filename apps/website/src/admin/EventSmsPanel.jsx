@@ -9,14 +9,51 @@ import { FiMessageSquare, FiSend, FiSmartphone, FiAlertTriangle, FiCheckCircle }
 
 const EVENT_LINK = 'https://event.kiawosch.com/'
 
-// Suggested text. {name} becomes each buyer's name from their order.
-const DEFAULT_MESSAGE = `{name} گرامی، با سلام و احترام
-از ثبت‌نام شما در «دورهمی کیاوش — مهرماه ۱۴۰۵» سپاسگزاریم.
-دعوت‌نامه رسمی شما، شامل زمان و نشانی محل برگزاری و جزئیات ورود، آماده است. لطفاً آن را از طریق لینک زیر دریافت فرمایید:
-${EVENT_LINK}
-زمان برگزاری: جمعه ۲۴ مهر ۱۴۰۵، عصر — به صرف شام
-مشتاق دیدار شما هستیم.
-با احترام، موسسه کیاوش`
+/**
+ * Suggested text. The placeholders are filled by the server at send time from
+ * the gathering as it is then, so a changed date never goes out stale:
+ * {name} each buyer's name, {title} the gathering, {date} its day,
+ * {time} its hours, {when} day and hours together.
+ */
+const DEFAULT_MESSAGE = [
+  '{name} گرامی، با سلام و احترام',
+  'از ثبت‌نام شما در «{title}» سپاسگزاریم.',
+  'دعوت‌نامه رسمی شما، شامل زمان و نشانی محل برگزاری و جزئیات ورود، آماده است. لطفاً آن را از طریق لینک زیر دریافت فرمایید:',
+  EVENT_LINK,
+  'زمان برگزاری: {when}',
+  'مشتاق دیدار شما هستیم.',
+  'با احترام، موسسه کیاوش',
+].join('\n')
+
+const PLACEHOLDERS = [
+  ['{name}', 'نام خریدار'],
+  ['{title}', 'نام دورهمی'],
+  ['{date}', 'تاریخ'],
+  ['{time}', 'ساعت'],
+  ['{when}', 'تاریخ و ساعت'],
+]
+
+/**
+ * A text saved before the placeholders existed has this gathering's date
+ * written out: turn it back into the placeholders so it follows the date.
+ */
+function withPlaceholders(text, vars) {
+  let out = text
+  for (const key of ['when', 'date', 'title']) {
+    const value = vars?.[key]
+    if (value && value.length > 3) out = out.replaceAll(value, `{${key}}`)
+  }
+  return out
+}
+
+function fillPreview(text, vars) {
+  return text
+    .replaceAll('{name}', 'علی محمدی')
+    .replaceAll('{title}', vars?.title || '')
+    .replaceAll('{date}', vars?.date || '')
+    .replaceAll('{time}', vars?.time || '')
+    .replaceAll('{when}', vars?.when || '')
+}
 
 /**
  * Persian SMS are UCS-2: 70 characters fit in one message, and a longer text
@@ -39,7 +76,7 @@ export default function EventSmsPanel() {
   const [events, setEvents] = useState([])
   const [eventId, setEventId] = useState('')
   const [info, setInfo] = useState(null)
-  const [message, setMessage] = useState(DEFAULT_MESSAGE)
+  const [message, setMessage] = useState('')
   // Empty = the signed-in admin's own number.
   const [testPhone, setTestPhone] = useState('')
   const [busy, setBusy] = useState('')
@@ -60,7 +97,8 @@ export default function EventSmsPanel() {
       .get(`/notifications/event-sms/${eventId}`)
       .then((d) => {
         setInfo(d)
-        if (d.lastMessage) setMessage(d.lastMessage)
+        // What was last sent for this gathering, else the suggested text.
+        setMessage(d.lastMessage ? withPlaceholders(d.lastMessage, d.vars) : DEFAULT_MESSAGE)
       })
       .catch((err) => setResult({ type: 'error', text: err.message }))
   }, [eventId])
@@ -71,7 +109,7 @@ export default function EventSmsPanel() {
     load()
   }, [load])
 
-  const sample = message.replaceAll('{name}', 'علی محمدی')
+  const sample = fillPreview(message, info?.vars)
   const parts = smsParts(sample)
   const pending = info ? info.recipients - info.alreadySent : 0
 
@@ -127,7 +165,13 @@ export default function EventSmsPanel() {
       <p className="muted" style={{ fontSize: 13, marginBottom: 16, lineHeight: 1.9 }}>
         برای همه کسانی که پرداختشان کامل شده، از طریق ippanel ارسال می‌شود. ارسال به همه پس از پایان زمان ثبت‌نام فعال است.
         <br />
-        <code>{'{name}'}</code> با نام خریدار جایگزین می‌شود.
+        جایگزین‌ها هنگام ارسال از اطلاعات فعلی دورهمی پر می‌شوند:{' '}
+        {PLACEHOLDERS.map(([key, label], i) => (
+          <span key={key}>
+            {i > 0 && '، '}
+            <code>{key}</code> {label}
+          </span>
+        ))}
       </p>
 
       {events.length > 1 && (
@@ -168,6 +212,27 @@ export default function EventSmsPanel() {
         <span className="muted" style={{ fontSize: 12, marginTop: 6, display: 'block' }}>
           {[...sample].length.toLocaleString('fa-IR')} کاراکتر — {parts.toLocaleString('fa-IR')} پیامک برای هر نفر (با یک نام نمونه)
         </span>
+        {info?.vars && (
+          <div className="card" style={{ background: 'var(--bg-2)', padding: 12, marginTop: 10, fontSize: 13, lineHeight: 2 }}>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>مقدار جایگزین‌ها برای این دورهمی:</div>
+            {PLACEHOLDERS.map(([key, label]) => {
+              const value = key === '{name}' ? 'نام هر خریدار (مثلاً علی محمدی)' : info.vars[key.slice(1, -1)]
+              return (
+                <div key={key} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <code dir="ltr">{key}</code>
+                  <span className="muted">{label}:</span>
+                  <strong>{value || '—'}</strong>
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {info && sample !== message && (
+          <div className="card" style={{ background: 'var(--bg-2)', padding: 12, marginTop: 10, fontSize: 13, lineHeight: 1.9, whiteSpace: 'pre-line' }}>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>پیش‌نمایش:</div>
+            {sample}
+          </div>
+        )}
       </div>
 
       {result && (

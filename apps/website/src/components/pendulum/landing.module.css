@@ -1,0 +1,331 @@
+/* Chrome for the پاندولیسم landing (components/pendulum): glass cards, the chapter
+   rail, the keyword band and the scroll cue. Colours come from the site's
+   theme variables, so both themes work without overrides. */
+
+/* ---------- glass card with a gold hairline that catches the light ---------- */
+.glass {
+  position: relative;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--card) 66%, transparent);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid color-mix(in srgb, var(--border-2) 70%, transparent);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 10%, transparent) inset,
+    0 30px 60px -30px color-mix(in srgb, #000 45%, transparent);
+}
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--gold) 70%, transparent),
+    transparent 35%,
+    transparent 65%,
+    color-mix(in srgb, var(--green) 50%, transparent)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ---------- chapter label: «۰۱ — مفهوم» ---------- */
+.chapter {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--gold);
+}
+.chapter::after {
+  content: '';
+  width: 48px;
+  height: 1px;
+  background: linear-gradient(to left, var(--gold), transparent);
+}
+
+/* ---------- pill badge with a pulsing dot ---------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  background: color-mix(in srgb, var(--card) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
+  backdrop-filter: blur(10px);
+}
+.dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--green);
+  animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes ping {
+  75%, 100% { transform: scale(2.6); opacity: 0; }
+}
+
+/* ---------- feature tile ---------- */
+.tile {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 18px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg-2) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-2) 60%, transparent);
+  transition: border-color 0.25s, transform 0.25s;
+}
+.tile:hover {
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+  transform: translateY(-2px);
+}
+.icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+}
+
+/* ---------- stats row ---------- */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--border-2) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-2) 60%, transparent);
+}
+@media (min-width: 768px) {
+  .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.stat {
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  backdrop-filter: blur(12px);
+}
+.statValue {
+  display: block;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.2;
+  color: var(--text);
+}
+.statLabel {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- step timeline ---------- */
+.steps {
+  position: relative;
+  display: grid;
+  gap: 22px;
+}
+.steps::before {
+  content: '';
+  position: absolute;
+  inset-block: 18px;
+  inset-inline-start: 17px;
+  width: 1px;
+  background: linear-gradient(var(--gold), color-mix(in srgb, var(--green) 60%, transparent));
+}
+.step {
+  position: relative;
+  display: flex;
+  gap: 16px;
+}
+.stepNum {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-weight: 900;
+  font-size: 14px;
+  color: #241b04;
+  background: var(--gold-btn);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--gold) 14%, transparent);
+}
+
+/* ---------- keyword band (moves to the right: the RTL reading direction) ---------- */
+.band {
+  overflow: hidden;
+  border-block: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-mask: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+  mask: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+}
+.track {
+  display: flex;
+  width: max-content;
+  animation: band 38s linear infinite;
+}
+.track span {
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+  padding: 16px 14px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.track span::after {
+  content: '✦';
+  font-size: 11px;
+  color: var(--gold);
+}
+@keyframes band {
+  from { transform: translateX(-50%); }
+  to { transform: translateX(0); }
+}
+
+/* ---------- scroll cue ---------- */
+.cue {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mouse {
+  position: relative;
+  width: 24px;
+  height: 38px;
+  border-radius: 14px;
+  border: 1.5px solid color-mix(in srgb, var(--text) 45%, transparent);
+}
+.mouse::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 3px;
+  height: 7px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--gold);
+  animation: wheel 1.8s ease-in-out infinite;
+}
+@keyframes wheel {
+  0% { transform: translateY(0); opacity: 1; }
+  70% { transform: translateY(12px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 0; }
+}
+
+/* ---------- chapter rail (end side: left in RTL) ---------- */
+.rail {
+  position: fixed;
+  inset-inline-end: 28px;
+  top: 50%;
+  z-index: 20;
+  display: none;
+  transform: translateY(-50%);
+}
+@media (min-width: 1024px) {
+  .rail { display: block; }
+}
+.railLine {
+  position: absolute;
+  inset-inline-start: 5px;
+  top: 6px;
+  bottom: 6px;
+  width: 1px;
+  background: color-mix(in srgb, var(--border-2) 80%, transparent);
+}
+.railFill {
+  position: absolute;
+  inset: 0;
+  transform-origin: top;
+  background: linear-gradient(var(--gold), var(--green));
+}
+.railList {
+  position: relative;
+  display: grid;
+  gap: 34px;
+}
+.railItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  transition: color 0.3s;
+}
+.railItem[data-active='true'] { color: var(--text); }
+.railDot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1.5px solid color-mix(in srgb, var(--border-2) 90%, transparent);
+  transition: all 0.3s;
+}
+.railItem[data-active='true'] .railDot {
+  border-color: var(--gold);
+  background: var(--gold);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--gold) 70%, transparent);
+}
+
+/* ---------- soft fades at the stage's top and bottom ---------- */
+.fadeTop,
+.fadeBottom {
+  position: absolute;
+  inset-inline: 0;
+  height: 18vh;
+  pointer-events: none;
+}
+.fadeTop { top: 0; background: linear-gradient(var(--bg), transparent); }
+.fadeBottom { bottom: 0; background: linear-gradient(transparent, var(--bg)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .track, .mouse::after, .dot::after { animation: none; }
+}
+
+/* ---------- hero text: bare on wide screens, a glass card on phones ---------- */
+@media (max-width: 767px) {
+  .heroCard {
+    padding: 24px;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--card) 70%, transparent);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    border: 1px solid color-mix(in srgb, var(--border-2) 70%, transparent);
+  }
+}
+
+/* Hidden on phones. (A Tailwind `max-md:hidden` loses to these unlayered module rules.) */
+@media (max-width: 767px) {
+  .wideOnly { display: none; }
+}

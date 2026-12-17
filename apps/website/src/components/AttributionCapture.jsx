@@ -13,7 +13,7 @@ const UNTRACKED = /^\/(admin|api)(\/|$)/
  * Remembers the UTM campaign a visitor arrived with, for the forms they fill later, and
  * records a `page_view` for every page they open: the first one, each in-site
  * navigation after it, and a change of the query string alone (a filter, a tab). The
- * view carries the campaign, so pages can be reported per UTM (/admin/page-report).
+ * view carries the campaign, so pages can be reported per UTM (/admin/reports).
  * Clicks, forms, time on page, scroll and videos are recorded by lib/site-tracking.js.
  * Every visitor is counted.
  */

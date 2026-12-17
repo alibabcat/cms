@@ -38,7 +38,8 @@ test('the admin holds every permission; the password roles their fixed sets', ()
   assert.deepEqual(permissionsOf({ role: 'ADMIN' }), PERMISSION_KEYS)
   assert.deepEqual(permissionsOf({ role: 'EDITOR' }), ['instructors', 'students'])
   assert.ok(!permissionsOf({ role: 'EDITOR' }).includes('publish'))
-  assert.ok(permissionsOf({ role: 'ANALYST' }).includes('instructor-report'))
+  assert.ok(permissionsOf({ role: 'ANALYST' }).includes('page-report'))
+  assert.ok(!PERMISSION_KEYS.includes('instructor-report'))
 })
 
 test('a panel user holds only known ticked keys, and only when linked to the SSO', () => {

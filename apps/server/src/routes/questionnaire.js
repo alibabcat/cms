@@ -8,6 +8,7 @@ import { syncQuestionnaireLead } from '../services/questionnaire-sync.js'
 import { questionnaireStats } from '../lib/questionnaire-stats.js'
 import { QUESTION_COUNT, answerCounts, assessmentReport, questionnaireSnapshot, scoreAnswers, validateAnswers } from '../lib/questionnaire.js'
 import { linkVisitor, visitorJourney } from '../services/visitor-journey.js'
+import { readLeadSettings } from '../lib/lead-settings.js'
 
 const router = Router()
 
@@ -197,7 +198,7 @@ router.post('/:id/abandon', async (req, res) => {
   const validation = validateAnswers(req.body?.answers || submission.answers || {}, { complete: false })
   if (!validation.ok) return res.status(400).json({ message: validation.errors[0], errors: validation.errors })
 
-  const score = scoreAnswers(validation.answers)
+  const score = scoreAnswers(validation.answers, (await readLeadSettings()).questionnaire)
   const written = await prisma.questionnaireSubmission.updateMany({
     where: { id: submission.id, status: { not: 'COMPLETED' } },
     data: {
@@ -235,7 +236,7 @@ router.post('/:id/complete', async (req, res) => {
   const visitorId = submission.visitorId ? '' : sent?.visitorId || ''
   if (me?.id && sent?.visitorId) linkVisitor(sent.visitorId, me.id)
 
-  const score = scoreAnswers(validation.answers)
+  const score = scoreAnswers(validation.answers, (await readLeadSettings()).questionnaire)
   // Completion is idempotent: a retried or double-clicked final submit must not
   // reset the CRM state and send the same lead a second time.
   const written = await prisma.questionnaireSubmission.updateMany({
@@ -351,7 +352,7 @@ router.get('/admin/:id', authRequired, allow('questionnaires'), async (req, res)
   if (!row) return res.status(404).json({ message: 'پرسشنامه یافت نشد' })
 
   const answers = row.answers && typeof row.answers === 'object' ? row.answers : {}
-  const snapshot = questionnaireSnapshot(answers, scoreAnswers(answers), row)
+  const snapshot = questionnaireSnapshot(answers, scoreAnswers(answers, (await readLeadSettings()).questionnaire), row)
   let account = null
   if (row.user) {
     const identity = await withIdentity(row.user).catch(() => null)

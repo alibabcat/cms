@@ -48,20 +48,6 @@ test('report range: both days included, last 30 days by default', () => {
   assert.equal((d.to - d.from) / 86400000, 30)
 })
 
-test('per-teacher rows: rates use visitors in the same range, null without a denominator', () => {
-  const rows = a.instructorRows(
-    [
-      { name: 'profile_view', instructor: 'ali', events: 12, visitors: 10 },
-      { name: 'instructor_choose', instructor: 'ali', events: 3, visitors: 2 },
-      { name: 'video_play', instructor: 'ali', events: 7, visitors: 5 },
-    ],
-    [{ slug: 'ali', name: 'علی' }, { slug: 'sara', name: 'سارا' }],
-  )
-  const ali = rows.find((r) => r.slug === 'ali')
-  assert.deepEqual([ali.name, ali.profileViews, ali.chosen, ali.videoPlays, ali.profileToChoice], ['علی', 10, 2, 7, 20])
-  assert.equal(rows.find((r) => r.slug === 'sara').profileToChoice, null)
-})
-
 test('CSV: BOM for Excel, quoting, and no formula injection', () => {
   assert.equal(csvCell('=HYPERLINK("x")'), `"'=HYPERLINK(""x"")"`)
   assert.equal(csvCell('a,b'), '"a,b"')

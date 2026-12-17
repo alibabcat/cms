@@ -120,10 +120,24 @@ export function answerCounts(answers) {
 /**
  * Educational score: correct answers among q9-q14, out of 100.
  * Sales score: the weighted readiness answers q15-q20, out of 100.
- * Lead temperature deliberately uses the simple average of the two, so both
- * knowledge and buying readiness count; the parts stay separate in the CRM.
+ * Lead temperature weighs buying readiness far above knowledge: knowing more
+ * about markets is no sign of wanting to buy (if anything, the one who knows
+ * less needs a course more). The parts stay separate in the CRM.
+ *
+ * `model` is the admin's tuning (lib/lead-settings.js `questionnaire`): the percent of
+ * the combined score taken from knowledge, and where each temperature begins.
  */
-export function scoreAnswers(answers) {
+export const DEFAULT_QUESTIONNAIRE_MODEL = Object.freeze({ educationWeight: 20, hot: 80, warm: 60, lukewarm: 40 })
+
+/** «education20-sales80»: which weighting produced a score, for the CRM. */
+export const scoringModelName = (model = DEFAULT_QUESTIONNAIRE_MODEL) =>
+  `education${model.educationWeight}-sales${100 - model.educationWeight}`
+
+export function temperatureOf(combinedScore, model = DEFAULT_QUESTIONNAIRE_MODEL) {
+  return combinedScore >= model.hot ? 'HOT' : combinedScore >= model.warm ? 'WARM' : combinedScore >= model.lukewarm ? 'LUKEWARM' : 'COLD'
+}
+
+export function scoreAnswers(answers, model = DEFAULT_QUESTIONNAIRE_MODEL) {
   let correctCount = 0
   for (const q of QUESTIONS.filter((question) => question.section === 'education')) {
     const selected = answers[keyOf(q.id)]
@@ -140,8 +154,9 @@ export function scoreAnswers(answers) {
 
   const educationScore = EDUCATION_QUESTION_COUNT ? Math.round((correctCount / EDUCATION_QUESTION_COUNT) * 100) : 0
   const salesScore = salesMax ? Math.min(100, Math.max(0, Math.round((salesRaw / salesMax) * 100))) : 0
-  const combinedScore = Math.round((educationScore + salesScore) / 2)
-  const temperature = combinedScore >= 80 ? 'HOT' : combinedScore >= 60 ? 'WARM' : combinedScore >= 40 ? 'LUKEWARM' : 'COLD'
+  const educationWeight = model.educationWeight / 100
+  const combinedScore = Math.round(educationScore * educationWeight + salesScore * (1 - educationWeight))
+  const temperature = temperatureOf(combinedScore, model)
 
   return {
     correctCount,
@@ -177,7 +192,7 @@ export function questionnaireSnapshot(answers, score, submission = {}) {
   return {
     version: 1,
     questionnaire_id: submission.id ?? null,
-    scoring_model: 'education50-sales50',
+    scoring_model: submission.scoringModel || scoringModelName(),
     completion_status: completed ? 'complete' : 'incomplete',
     submitted_at: submission.completedAt || submission.abandonedAt || null,
     answered_count: answeredCount,

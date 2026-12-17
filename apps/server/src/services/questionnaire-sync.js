@@ -1,6 +1,7 @@
 import { prisma } from '../config.js'
 import { sendQuestionnaireLeadToCrm } from './questionnaire-crm.js'
-import { scoreAnswers } from '../lib/questionnaire.js'
+import { scoreAnswers, scoringModelName } from '../lib/questionnaire.js'
+import { readLeadSettings } from '../lib/lead-settings.js'
 
 const STALE_AFTER_MS = 15 * 60_000
 
@@ -14,15 +15,20 @@ function errorText(error) {
   }
 }
 
-/** Send one submission to the CRM and record the outcome on the local row. */
-export async function syncQuestionnaireLead(submission) {
+/**
+ * Send one submission to the CRM and record the outcome on the local row. `model` is the
+ * questionnaire's scoring (lib/lead-settings.js), read when not given.
+ */
+export async function syncQuestionnaireLead(submission, model) {
   try {
     // Progress rows deliberately do not score themselves on every keystroke;
     // scoring happens when a lead is sent. Recompute here so a stale partial
     // draft is qualified from all answers received so far, not from empty fields.
-    const computed = scoreAnswers(submission.answers && typeof submission.answers === 'object' ? submission.answers : {})
+    const scoring = model || (await readLeadSettings()).questionnaire
+    const computed = scoreAnswers(submission.answers && typeof submission.answers === 'object' ? submission.answers : {}, scoring)
     const scoredSubmission = {
       ...submission,
+      scoringModel: scoringModelName(scoring),
       correctCount: computed.correctCount,
       educationScore: computed.educationScore,
       salesScore: computed.salesScore,
@@ -66,7 +72,20 @@ export async function syncQuestionnaireLead(submission) {
  * Failed sends stay eligible here so a CRM outage does not lose the lead, up
  * to the CRM contract's five delivery attempts.
  */
-export async function syncStaleQuestionnaireLeads(now = new Date()) {
+// One sweep at a time in this process: the 5-minute timer and a recompute's drain
+// (services/lead-recompute.js) would otherwise pick the same rows and send them twice.
+let sweeping = null
+
+export function syncStaleQuestionnaireLeads(now = new Date()) {
+  if (sweeping) return sweeping.then(() => ({ checked: 0, sent: 0, failed: 0, busy: true }))
+  sweeping = sweepQuestionnaireLeads(now).finally(() => {
+    sweeping = null
+  })
+  return sweeping
+}
+
+async function sweepQuestionnaireLeads(now) {
+  const scoring = (await readLeadSettings()).questionnaire
   const staleBefore = new Date(now.getTime() - STALE_AFTER_MS)
   const due = await prisma.questionnaireSubmission.findMany({
     where: {
@@ -88,7 +107,7 @@ export async function syncStaleQuestionnaireLeads(now = new Date()) {
   let sent = 0
   let failed = 0
   for (const submission of due) {
-    const result = await syncQuestionnaireLead(submission)
+    const result = await syncQuestionnaireLead(submission, scoring)
     if (result.ok) sent += 1
     else failed += 1
   }

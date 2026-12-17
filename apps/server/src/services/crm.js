@@ -118,3 +118,39 @@ export async function sendLeadToCrm({ name, phone, email, subject, message, sour
     return { ok: false, error: err.message }
   }
 }
+
+// The CRM's endpoint for correcting a lead already sent (academy.platform crm
+// `POST /api/integrations/leads/update`), next to the inbound one.
+export const crmUpdateUrl = (inboundUrl = CRM_INBOUND_URL) => (inboundUrl ? inboundUrl.replace(/\/inbound\/?$/, '/update') : '')
+
+/**
+ * Writes `customValues` onto the lead that holds `phone`, and nothing else: unlike
+ * sendLeadToCrm this is not a new form, so the CRM does not put the lead back in the
+ * follow-up queue, reassign it or have Kiana look again. Returns `{ ok }`, `{ ok: false,
+ * notFound: true }` when no lead holds the number, `{ ok: false, missingEndpoint: true }`
+ * when the CRM is older than the update endpoint, or `{ ok: false, error }`.
+ */
+export async function updateLeadValuesInCrm(phone, customValues) {
+  const url = crmUpdateUrl()
+  if (!url || !CRM_API_KEY) return { ok: false, skipped: true, error: 'CRM تنظیم نشده است' }
+  const mobile = normalizeMobile(phone)
+  if (!/^09\d{9}$/.test(mobile)) return { ok: false, error: 'شماره نامعتبر' }
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': CRM_API_KEY },
+      body: JSON.stringify({ mobile, customValues }),
+      signal: AbortSignal.timeout(8000),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.ok) return { ok: true, data }
+    if (res.status === 404) {
+      // NestJS answers an unknown route with «Cannot POST …»; the endpoint's own 404 is a missing lead.
+      const missingEndpoint = /Cannot POST/i.test(String(data?.message || ''))
+      return { ok: false, status: 404, notFound: !missingEndpoint, missingEndpoint }
+    }
+    return { ok: false, status: res.status, error: data?.message || `HTTP ${res.status}` }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+}

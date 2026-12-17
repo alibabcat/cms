@@ -162,7 +162,42 @@ async function eventBuyers(event) {
   return Array.from(byPhone.values())
 }
 
-const fill = (template, buyer) => String(template).replaceAll('{name}', buyer.name || 'دوست').trim()
+// The gathering's own date and time, as the site shows them (Persian
+// calendar, Tehran time), so the SMS text never carries a stale date.
+const TZ = 'Asia/Tehran'
+function eventDate(iso) {
+  if (!iso) return ''
+  const parts = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ,
+  }).formatToParts(new Date(iso))
+  const get = (type) => parts.find((p) => p.type === type)?.value || ''
+  return [get('weekday'), get('day'), get('month'), get('year')].filter(Boolean).join(' ')
+}
+const clock = (iso) => (iso ? new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(new Date(iso)) : '')
+function eventTime(event) {
+  if (event.timeLabel) return event.timeLabel
+  if (event.noTime) return ''
+  const from = clock(event.startsAt)
+  const to = clock(event.endsAt)
+  return from && to ? `${from} تا ${to}` : from
+}
+
+/** {title} {date} {time} {when}: filled from the gathering as it is now. */
+function eventVars(event) {
+  const date = eventDate(event.startsAt)
+  const time = eventTime(event)
+  const when = [date, time && !event.timeLabel ? `ساعت ${time}` : time].filter(Boolean).join('، ')
+  return { title: event.title || '', date, time, when }
+}
+
+const fill = (template, buyer, vars = {}) =>
+  String(template)
+    .replaceAll('{name}', buyer.name || 'دوست')
+    .replaceAll('{title}', vars.title || '')
+    .replaceAll('{date}', vars.date || '')
+    .replaceAll('{time}', vars.time || '')
+    .replaceAll('{when}', vars.when || '')
+    .trim()
 
 // The gatherings the panel can message: events.json's and the ERP's.
 router.get('/event-sms', authRequired, allow('notifications'), async (req, res) => {
@@ -177,6 +212,12 @@ router.get('/event-sms/:eventId', authRequired, allow('notifications'), async (r
     res.json({
       eventId: event.id,
       title: event.title,
+      // For the panel's suggested text: the date and time of this gathering.
+      startsAt: event.startsAt,
+      timeLabel: event.timeLabel || '',
+      noTime: !!event.noTime,
+      // What {title} {date} {time} {when} become in this gathering's SMS.
+      vars: eventVars(event),
       closed: isSoldOut(event) || isRegistrationClosed(event),
       recipients: buyers.length,
       alreadySent: buyers.filter((b) => log.sent[b.phone]).length,
@@ -207,7 +248,7 @@ router.post('/event-sms/:eventId', authRequired, allow('notifications'), realAdm
     }
     // The admin's own name for their own phone; a sample name for anyone else.
     const name = typed && target !== normalizePhone(req.user.phone) ? 'علی محمدی' : req.user.name
-    const r = await sendTextSms(target, fill(message, { name }))
+    const r = await sendTextSms(target, fill(message, { name }, eventVars(event)))
     if (!r.sent && r.provider !== 'console') return res.status(502).json({ message: `ارسال ناموفق بود: ${r.error}` })
     return res.json({ test: true, sent: r.sent ? 1 : 0, provider: r.provider, to: target })
   }
@@ -220,6 +261,7 @@ router.post('/event-sms/:eventId', authRequired, allow('notifications'), realAdm
 
   try {
     const [buyers, log] = await Promise.all([eventBuyers(event), smsLog(event.id)])
+    const vars = eventVars(event)
     log.lastMessage = message
     let sent = 0
     let skipped = 0
@@ -229,7 +271,7 @@ router.post('/event-sms/:eventId', authRequired, allow('notifications'), realAdm
         skipped++
         continue
       }
-      const r = await sendTextSms(b.phone, fill(message, b))
+      const r = await sendTextSms(b.phone, fill(message, b, vars))
       if (r.sent) {
         log.sent[b.phone] = new Date().toISOString()
         sent++

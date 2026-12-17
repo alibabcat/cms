@@ -21,11 +21,12 @@ export const PERMISSIONS = [
   { key: 'instructors', label: 'مدرسین' },
   { key: 'students', label: 'دانشجویان' },
   { key: 'publish', label: 'تأیید و انتشار مدرسین، دانشجویان، ویدئوها و نظرات' },
-  { key: 'instructor-report', label: 'گزارش الان وقتشه' },
   { key: 'page-report', label: 'بازدید صفحات و کمپین‌ها' },
   { key: 'links', label: 'لینک‌های کوتاه' },
   { key: 'link-report', label: 'گزارش لینک‌های کوتاه' },
   { key: 'questionnaires', label: 'پرسشنامه‌ها' },
+  { key: 'leads', label: 'لیدهای داغ' },
+  { key: 'lead-scoring', label: 'تنظیمات امتیاز لید و محاسبهٔ دوبارهٔ پرسشنامه‌ها' },
   { key: 'users', label: 'کاربران سایت' },
   { key: 'coupons', label: 'کدهای تخفیف' },
 ]
@@ -41,7 +42,7 @@ const ROLE_PERMISSIONS = {
   // Content work, as drafts: publishing stays with the admin.
   EDITOR: ['instructors', 'students'],
   // The reports and their exports.
-  ANALYST: ['instructor-report', 'page-report', 'links', 'link-report'],
+  ANALYST: ['page-report', 'links', 'link-report'],
 }
 
 /** Whether this role signs in to /admin with a password (or the .env credentials). */
