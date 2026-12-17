@@ -1,5 +1,5 @@
 import { getSettings } from '@/lib/server-api.js'
-import { pageMetadata, absoluteUrl, SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE } from '@/lib/seo.js'
+import { pageMetadata, absoluteUrl, SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE, DEFAULT_DESCRIPTION } from '@/lib/seo.js'
 import JsonLd from '@/components/JsonLd.jsx'
 import Link from '@/components/HoverPrefetchLink.jsx'
 import { getCourses, getFeaturedCourse } from '@/lib/courses.js'
@@ -23,8 +23,10 @@ export async function generateMetadata() {
   const siteName = s.siteName || SITE_NAME
   return {
     ...pageMetadata({
-      // No `title`: the root layout's default («نام سایت | شعار») stays.
-      description: s.metaDesc || undefined,
+      // No `title`: the root layout's default («نام سایت | شعار») stays. The
+      // description is set here even when it is the default: one this page
+      // leaves undefined replaces the layout's, and the home page goes out without.
+      description: s.metaDesc || DEFAULT_DESCRIPTION,
       path: '/',
       siteName,
       openGraph: { title: s.siteTagline ? `${siteName} | ${s.siteTagline}` : siteName },
@@ -43,7 +45,7 @@ function homeJsonLd(s) {
       name,
       url: `${SITE_URL}/`,
       logo: absoluteUrl(s.logoUrl || DEFAULT_OG_IMAGE),
-      description: s.metaDesc || undefined,
+      description: s.metaDesc || DEFAULT_DESCRIPTION,
       email: s.email || undefined,
       telephone: s.phone || undefined,
       address: s.address ? { '@type': 'PostalAddress', streetAddress: s.address, addressCountry: 'IR' } : undefined,

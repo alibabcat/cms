@@ -7,7 +7,7 @@ import { GA_ID, GoogleAnalyticsScripts, GoogleAnalyticsPageViews } from '@/compo
 import localFont from 'next/font/local'
 import './globals.css'
 import { getSettings } from '@/lib/server-api'
-import { indexingEnabled } from '@/lib/seo.js'
+import { indexingEnabled, DEFAULT_DESCRIPTION } from '@/lib/seo.js'
 
 // Self-hosted rather than next/font/google: the Docker build has no route to
 // fonts.googleapis.com, and fetching it there failed the build. This is the
@@ -24,8 +24,6 @@ const vazirmatn = localFont({
 const SITE_URL = process.env.SITE_URL || 'http://localhost:4630'
 
 const FALLBACK_TITLE = 'موسسه آموزشی کیاوش | مهندسی ذهن یک معامله‌گر برنده'
-const FALLBACK_DESC =
-  'آموزش حرفه‌ای فارکس، تحلیل تکنیکال، روانشناسی معامله‌گری و مدیریت سرمایه در موسسه کیاوش'
 
 export async function generateMetadata() {
   const s = await getSettings()
@@ -43,7 +41,7 @@ export async function generateMetadata() {
       default: s.siteTagline ? `${siteName} | ${s.siteTagline}` : FALLBACK_TITLE,
       template: `%s | ${siteName}`,
     },
-    description: s.metaDesc || FALLBACK_DESC,
+    description: s.metaDesc || DEFAULT_DESCRIPTION,
     keywords: s.metaKeywords || undefined,
     icons: s.faviconUrl ? { icon: s.faviconUrl } : undefined,
     openGraph: {

@@ -3,7 +3,9 @@ import Header from '@/components/Header.jsx'
 import Footer from '@/components/Footer.jsx'
 import { FiCompass, FiHome, FiBookOpen } from 'react-icons/fi'
 
-export const metadata = { title: 'صفحه یافت نشد' }
+// noindex here too: the root layout's `index, follow` otherwise goes out beside
+// the noindex Next adds to a 404, two robots tags that contradict each other.
+export const metadata = { title: 'صفحه یافت نشد', robots: { index: false, follow: true } }
 
 export default function NotFound() {
   return (

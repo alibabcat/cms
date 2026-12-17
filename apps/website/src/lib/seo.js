@@ -15,6 +15,13 @@ export const SITE_URL = (process.env.SITE_URL || 'http://localhost:4630').replac
 
 export const SITE_NAME = 'موسسه آموزشی کیاوش'
 
+/**
+ * The site's description when the admin settings leave «meta description» empty:
+ * the root layout's default and the home page's, so neither goes out without one.
+ */
+export const DEFAULT_DESCRIPTION =
+  'آموزش حرفه‌ای فارکس، تحلیل تکنیکال، روانشناسی معامله‌گری و مدیریت سرمایه در موسسه کیاوش'
+
 /** Shown in link previews when a page has no picture of its own. */
 export const DEFAULT_OG_IMAGE = '/uploads/kiawosch.png'
 

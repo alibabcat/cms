@@ -1,7 +1,9 @@
 import Link from '@/components/HoverPrefetchLink.jsx'
 import { FiCompass, FiHome, FiBookOpen } from 'react-icons/fi'
 
-export const metadata = { title: 'صفحه یافت نشد' }
+// noindex here too: the root layout's `index, follow` otherwise goes out beside
+// the noindex Next adds to a 404, two robots tags that contradict each other.
+export const metadata = { title: 'صفحه یافت نشد', robots: { index: false, follow: true } }
 
 // This not-found is rendered inside the (site) layout, which already provides
 // Header + Footer. So unlike the root app/not-found.jsx, we must NOT add them

@@ -3,11 +3,14 @@ import { getArticles } from '@/lib/articles.js'
 import { getAllInstructors } from '@/lib/instructors.js'
 import { SITE_URL } from '@/lib/seo.js'
 
-// Regenerated in the background about once a minute (the instructor and ERP reads
-// cache for 60s, which sets the pace; this 300 is only the upper bound), so a course
-// added in the ERP or an instructor published in /admin/instructors appears without a
-// deploy. A sitemap.js is otherwise built once, at `next build`.
-export const revalidate = 300
+// Built on each request, like robots.js and every page under the site layout. A
+// prerendered sitemap (it used `revalidate`) lost every ERP and server page: their
+// `no-store` fetches throw Next's dynamic-usage error while prerendering, and safe()
+// below swallowed it as «source down», so the live sitemap listed no course,
+// gathering or instructor. The ERP and instructor reads keep their own 60s caches,
+// so a crawler's request costs little, and a course added in the ERP or an
+// instructor published in /admin/instructors appears within a minute.
+export const dynamic = 'force-dynamic'
 
 const url = (path) => `${SITE_URL}${path}`
 // One source being down leaves its pages out of this copy, not the whole sitemap.

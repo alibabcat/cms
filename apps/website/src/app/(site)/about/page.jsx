@@ -30,8 +30,8 @@ export default async function AboutPage() {
     <>
       <section className="page-hero">
         <div className="container">
-          <span className="badge badge-gold">درباره موسسه کیاوش</span>
-          <h1 className="mt-2">مهندسی ذهن یک معامله‌گر برنده</h1>
+          <span className="badge badge-gold">مهندسی ذهن یک معامله‌گر برنده</span>
+          <h1 className="mt-2">درباره موسسه آموزشی کیاوش</h1>
           <p className="muted-sub mt-1">
             ترکیب استراتژی‌های معاملاتی پیشرفته، ریاضیات بازار و روانشناسی معامله‌گری
           </p>
