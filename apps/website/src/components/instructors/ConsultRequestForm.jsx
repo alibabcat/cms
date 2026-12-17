@@ -5,6 +5,7 @@ import { FiPhoneCall, FiCheck } from 'react-icons/fi'
 import { api } from '@/lib/api.js'
 import { getAttribution } from '@/lib/attribution.js'
 import { track } from '@/lib/track.js'
+import { isValidMobile, normalizeMobile, MOBILE_ERROR } from '@/lib/validators.js'
 
 /**
  * «درخواست مشاوره» on a teacher's profile (MP-16): saved as a contact message and sent
@@ -18,11 +19,15 @@ export default function ConsultRequestForm({ instructor, courseTitle = '' }) {
 
   async function submit(e) {
     e.preventDefault()
+    if (!isValidMobile(form.phone)) {
+      setState({ sending: false, done: '', error: MOBILE_ERROR })
+      return
+    }
     setState({ sending: true, done: '', error: '' })
     try {
       const res = await api.post('/messages', {
         name: form.name,
-        phone: form.phone,
+        phone: normalizeMobile(form.phone),
         subject: `مشاوره انتخاب مدرس: ${instructor.name}`,
         message: [
           `درخواست مشاوره برای کلاس ${instructor.name}${courseTitle ? ` (${courseTitle})` : ''}.`,
@@ -51,7 +56,7 @@ export default function ConsultRequestForm({ instructor, courseTitle = '' }) {
         </label>
         <label>
           <span>شماره موبایل</span>
-          <input value={form.phone} onChange={set('phone')} required inputMode="tel" dir="ltr" autoComplete="tel" pattern="[0-9۰-۹+\s-]{10,16}" />
+          <input value={form.phone} onChange={set('phone')} required type="tel" inputMode="tel" dir="ltr" autoComplete="tel" placeholder="۰۹۱۲۳۴۵۶۷۸۹" aria-invalid={state.error === MOBILE_ERROR} />
         </label>
       </div>
       <label>

@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { RevealGroup } from '@/components/Reveal.jsx'
+import { isValidMobile, normalizeMobile, MOBILE_ERROR } from '@/lib/validators.js'
 
 // What the visitor typed when sending failed, so a reload or a later visit does not make them type it again.
 const DRAFT_KEY = 'kiawosch.contactDraft'
@@ -59,6 +60,7 @@ export default function ContactView() {
     message: '',
   })
   const [state, setState] = useState({ error: '', success: '', loading: false })
+  const [phoneError, setPhoneError] = useState('')
 
   // localStorage is read after mount: reading it during render breaks the prerender.
   useEffect(() => {
@@ -96,10 +98,15 @@ export default function ContactView() {
 
   async function submit(e) {
     e.preventDefault()
+    if (!isValidMobile(form.phone)) {
+      setPhoneError(MOBILE_ERROR)
+      return
+    }
     setState({ error: '', success: '', loading: true })
     try {
       const res = await api.post('/messages', {
         ...form,
+        phone: normalizeMobile(form.phone),
         source: 'وب‌سایت کیاوش - صفحه تماس و مشاوره',
         ...getAttribution(),
       })
@@ -283,16 +290,25 @@ export default function ContactView() {
                 </div>
 
                 <div className="field-row">
-                  <div className="field">
+                  <div className={`field${phoneError ? ' has-error' : ''}`}>
                     <label>شماره تماس مستقیم (موبایل) *</label>
                     <Input
+                      type="tel"
                       value={form.phone}
-                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      onChange={(e) => {
+                        setForm({ ...form, phone: e.target.value })
+                        setPhoneError('')
+                      }}
+                      onBlur={() => setPhoneError(form.phone.trim() && !isValidMobile(form.phone) ? MOBILE_ERROR : '')}
                       placeholder="۰۹۱۲۳۴۵۶۷۸۹"
                       required
+                      inputMode="tel"
+                      autoComplete="tel"
                       dir="ltr"
                       style={{ textAlign: 'right' }}
+                      aria-invalid={!!phoneError}
                     />
+                    {phoneError && <span className="field-error" role="alert">{phoneError}</span>}
                   </div>
                   <div className="field">
                     <label>پست الکترونیک (ایمیل)</label>

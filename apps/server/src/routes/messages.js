@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { prisma } from '../config.js'
 import { authRequired, allow } from '../middleware/auth.js'
-import { cleanAttribution } from '../services/crm.js'
+import { cleanAttribution, normalizeMobile } from '../services/crm.js'
 import { syncContactMessage } from '../services/contact-sync.js'
 
 const router = Router()
@@ -13,12 +13,17 @@ function text(value, max) {
 router.post('/', async (req, res) => {
   const { name, phone, message, email, subject, source, utm, landingPage, referrer, visitorId } = req.body || {}
   const cleanName = String(name || '').trim()
-  const cleanPhone = String(phone || '').trim()
+  const cleanPhone = normalizeMobile(phone)
   const cleanMessage = String(message || '').trim()
   const cleanSubject = String(subject || '').trim()
 
   if (!cleanName || !cleanPhone || !cleanMessage) {
     return res.status(400).json({ message: 'نام، شماره تماس و پیام الزامی هستند' })
+  }
+  // The CRM takes only 09 followed by 9 digits; a message with any other number would be
+  // saved, told it was received, and never reach the sales team.
+  if (!/^09\d{9}$/.test(cleanPhone)) {
+    return res.status(400).json({ message: 'شماره موبایل معتبر نیست؛ ۱۱ رقم و با ۰۹ شروع شود (مثال: ۰۹۱۲۳۴۵۶۷۸۹)' })
   }
 
   const attribution = cleanAttribution({ utm, landingPage, referrer, visitorId })
