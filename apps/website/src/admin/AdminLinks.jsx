@@ -14,7 +14,9 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { JalaliDateInput } from '@/components/ui/jalali-date-input'
 import { Columns, HBars, Panel } from './QuestionnaireCharts.jsx'
 
-// Short links (server routes/links.js): kiawosch.co/l/<code> → a page of the site or any
+const SHORT_LINK_ORIGIN = 'https://kiawosch.com'
+
+// Short links (server routes/links.js): kiawosch.com/l/<code> → a page of the site or any
 // address, with the UTM tags (utm_date too) added on the way. Every click is counted
 // (link-preview bots are not), and the landing page records the campaign like any UTM
 // link, so its visits show in /admin/page-report. A link is switched off, never deleted.
@@ -261,10 +263,10 @@ export default function AdminLinks() {
   const [created, setCreated] = useState(null)
   const [statsFor, setStatsFor] = useState(null)
   const [q, setQ] = useState('')
-  const [origin, setOrigin] = useState('')
+  // Short links are handed out on kiawosch.com, whichever domain the admin is open on.
+  const origin = SHORT_LINK_ORIGIN
 
   useEffect(() => {
-    setOrigin(window.location.origin)
     api.get('/links/admin').then(setLinks).catch((e) => setError(e.message))
   }, [])
 
