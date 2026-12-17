@@ -1,6 +1,5 @@
-// A sandbox for drafts (the پاندولیسم landing is built here first). Kept out of
-// Google: noindex here, disallowed in app/robots.js, left out of app/sitemap.js, and
-// GA4 sends no page views for it (components/GoogleAnalytics.jsx).
+// /test/3d: the پاندولیسم landing, drafted here before it goes live. Like everything
+// under /test it is kept away from crawlers (see test/layout.jsx).
 import Link from 'next/link'
 import {
   ArrowLeft,
@@ -26,7 +25,6 @@ import staticCourses from '@/data/courses.json'
 
 export const metadata = {
   title: 'صفحه آزمایشی',
-  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 }
 
 const SLUG = 'pandolism'
@@ -34,14 +32,15 @@ const SLUG = 'pandolism'
 // The page's sections, in scroll order, for the chapter rail and the chart behind
 // them: `side` is where the chart sits while the section is on screen (the side its
 // card leaves free; RTL, so a card at the start is on the right), `focus` what it
-// highlights, and `view` the camera angle the 3D scene flies to (components/pendulum/Market3D.jsx).
+// highlights in the 2D fallback, `wide` marks a wide card, and `model` the 3D model shown behind it
+// (components/pendulum/Concept3D.jsx).
 const CHAPTERS = [
-  { id: 'start', label: 'شروع', side: 'left', view: 'wide' },
-  { id: 'concept', label: 'مفهوم', side: 'right', focus: 'pendulum', view: 'pendulum' },
-  { id: 'program', label: 'سرفصل‌ها', side: 'left', view: 'high' },
-  { id: 'psychology', label: 'روانشناسی', side: 'right', focus: 'rsi', view: 'rsi' },
-  { id: 'path', label: 'مسیر', side: 'left', view: 'depth' },
-  { id: 'join', label: 'ثبت‌نام', side: 'full', focus: 'dim', view: 'far' },
+  { id: 'start', label: 'شروع', side: 'left', model: 'pendulum' },
+  { id: 'concept', label: 'مفهوم', side: 'right', focus: 'pendulum', model: 'wave' },
+  { id: 'program', label: 'سرفصل‌ها', side: 'left', wide: true, model: 'candles' },
+  { id: 'psychology', label: 'روانشناسی', side: 'right', focus: 'rsi', wide: true, model: 'brain' },
+  { id: 'path', label: 'مسیر', side: 'left', model: 'path' },
+  { id: 'join', label: 'ثبت‌نام', side: 'full', focus: 'dim', model: 'coin' },
 ]
 
 // The psychology workshop: two sessions on «کنترل روان و انضباط معاملاتی»
@@ -96,7 +95,7 @@ function Chapter({ id, side = 'start', wide = false, children }) {
   return (
     <section id={id} className="flex min-h-svh scroll-mt-0 items-center py-28">
       <div className={`container flex w-full ${side === 'end' ? 'justify-end' : 'justify-start'}`}>
-        <Reveal className={`${css.glass} w-full p-7 md:p-10 ${wide ? 'max-w-3xl' : 'max-w-xl'}`}>{children}</Reveal>
+        <Reveal className={`${css.glass} backdrop-blur-2xl backdrop-saturate-150 w-full p-7 md:p-10 ${wide ? 'max-w-3xl' : 'max-w-xl'}`}>{children}</Reveal>
       </div>
     </section>
   )
@@ -165,8 +164,8 @@ export default async function TestPage() {
           نقطه‌ای برای تصمیم است.
         </p>
         <p className="mb-7 text-sm leading-7 text-[var(--muted)]">
-          در نمودار پشت این متن، وزنه‌ی پاندول همان آخرین قیمت است؛ خط طلایی، ردی است که از نوسانش به جا
-          مانده و خط‌چین وسط، تعادلی که قیمت دورش می‌چرخد.
+          موجی که پشت این متن می‌بینید ریتم بازار است: هر قله اشباع خرید، هر دره اشباع فروش، و خط وسط
+          تعادلی که قیمت دورش می‌چرخد.
         </p>
         <RevealGroup className="grid gap-3 sm:grid-cols-3">
           {IDEAS.map(({ icon: Icon, title, text }) => (
@@ -215,8 +214,8 @@ export default async function TestPage() {
           پاندول <span className="gold-text">ذهن</span> معامله‌گر
         </h2>
         <p className="mb-4 leading-8 text-[var(--muted)]">
-          قیمت بین اشباع خرید و اشباع فروش نوسان می‌کند و ذهن معامله‌گر بین طمع و ترس. پاندول پایین نمودار
-          همین را نشان می‌دهد: RSI بالای ۷۰ جایی است که طمع وسوسه می‌کند، زیر ۳۰ جایی که ترس تصمیم می‌گیرد.
+          قیمت بین اشباع خرید و اشباع فروش نوسان می‌کند و ذهن معامله‌گر بین طمع و ترس. RSI همین را
+          نشان می‌دهد: بالای ۷۰ جایی است که طمع وسوسه می‌کند، زیر ۳۰ جایی که ترس تصمیم می‌گیرد.
           یک استراتژی درست با ذهن اشتباه، از یک استراتژی اشتباه با ذهن درست بدتر عمل می‌کند.
         </p>
         <div className="mb-7 flex flex-wrap gap-2">
@@ -261,7 +260,7 @@ export default async function TestPage() {
       {/* ── 06 Join ─────────────────────────────────────────────── */}
       <section id="join" className="flex min-h-svh items-center justify-center py-28">
         <div className="container flex w-full justify-center">
-          <Reveal className={`${css.glass} w-full max-w-2xl p-8 text-center md:p-14`}>
+          <Reveal className={`${css.glass} backdrop-blur-2xl backdrop-saturate-150 w-full max-w-2xl p-8 text-center md:p-14`}>
             <span className={css.badge}>
               <span className={css.dot} />
               ظرفیت هر ترم محدود است

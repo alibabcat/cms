@@ -7,7 +7,7 @@ import PendulumChart from './PendulumChart.jsx'
 import css from './landing.module.css'
 
 // three.js loads only where the 3D scene will run.
-const Market3D = dynamic(() => import('./Market3D.jsx'), { ssr: false })
+const Concept3D = dynamic(() => import('./Concept3D.jsx'), { ssr: false })
 
 /** WebGL, no reduced motion, and not a small low-end phone: otherwise the 2D chart. */
 function canRender3D() {
@@ -23,13 +23,13 @@ function canRender3D() {
 
 /**
  * The پاندولیسم landing's frame: a viewport-high stage pinned (sticky) behind the
- * page's sections while they scroll past, holding the live market (the 3D scene in
- * Market3D.jsx, or the flat chart in PendulumChart.jsx where 3D can't or shouldn't
+ * page's sections while they scroll past, holding the glowing 3D models of
+ * Concept3D.jsx (or the flat chart in PendulumChart.jsx where 3D can't or shouldn't
  * run), plus a chapter rail.
  * The sections arrive as `children` and stay Server Components.
  *
- * `chapters` names the page's sections in order, with the side of the screen the chart
- * takes while each is on screen (see PendulumChart.jsx).
+ * `chapters` names the page's sections in order, with the side of the screen the scene
+ * takes while each is on screen and the 3D model shown behind it (see Concept3D.jsx).
  */
 
 function ChapterRail({ chapters, progress }) {
@@ -76,7 +76,7 @@ export default function PendulumLanding({ chapters = [], children }) {
   return (
     <div ref={root} className="relative">
       <div ref={stage} aria-hidden="true" className="pointer-events-none sticky top-0 h-svh w-full overflow-hidden">
-        {mode === '3d' && <Market3D chapters={chapters} onFail={() => setMode('2d')} />}
+        {mode === '3d' && <Concept3D chapters={chapters} onFail={() => setMode('2d')} />}
         {mode === '2d' && <PendulumChart chapters={chapters} />}
         <div className={css.fadeTop} />
         <div className={css.fadeBottom} />

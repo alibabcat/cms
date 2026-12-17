@@ -122,9 +122,15 @@ const nextConfig = {
 
   // /p/<address> only redirects to the links page, now at /<address> (app/[slug]), which
   // carries its own noindex meta (its address is set in the panel, so it has no fixed
-  // path to match here).
+  // path to match here). /test and everything under it is a sandbox (app/(site)/test/layout.jsx).
   async headers() {
-    return [{ source: '/p/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }]
+    const noindex = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]
+    const sandbox = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive, nosnippet, noimageindex' }]
+    return [
+      { source: '/p/:path*', headers: noindex },
+      { source: '/test', headers: sandbox },
+      { source: '/test/:path*', headers: sandbox },
+    ]
   },
 
   async rewrites() {
