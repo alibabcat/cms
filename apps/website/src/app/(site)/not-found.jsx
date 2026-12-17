@@ -1,5 +1,6 @@
 import Link from '@/components/HoverPrefetchLink.jsx'
-import { FiCompass, FiHome, FiBookOpen } from 'react-icons/fi'
+import { FiHome, FiBookOpen } from 'react-icons/fi'
+import Pendulum404 from '@/components/Pendulum404.jsx'
 
 // noindex here too: the root layout's `index, follow` otherwise goes out beside
 // the noindex Next adds to a 404, two robots tags that contradict each other.
@@ -12,10 +13,7 @@ export default function SiteNotFound() {
   return (
     <section className="error-page">
       <div className="error-page-inner">
-        <div className="error-icon">
-          <FiCompass />
-        </div>
-        <div className="error-code">404</div>
+        <Pendulum404 />
         <h1>صفحه مورد نظر پیدا نشد</h1>
         <p className="desc">
           به نظر می‌رسد آدرسی که دنبال آن هستید وجود ندارد، تغییر کرده یا حذف شده است.
