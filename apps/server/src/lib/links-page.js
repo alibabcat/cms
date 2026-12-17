@@ -1,6 +1,6 @@
-// The links page (website /p/<slug>): one page of named links, each with a copy button,
+// The links page (website /<slug>, e.g. /kia-links): one page of named links, each with a copy button,
 // that people keep as a shortcut on their phone. Kept as one JSON value in the `Setting`
-// table under LINKS_PAGE_KEY and edited in /admin/settings. It is not in the public
+// table under LINKS_PAGE_KEY and edited in /admin/links-page. It is not in the public
 // settings: only someone who has the address gets the page (GET /api/settings/links-page/:slug).
 
 export const LINKS_PAGE_KEY = 'linksPage'
@@ -10,7 +10,16 @@ const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/
 
 const text = (v, max) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '')
 
-/** The page's address after /p/: lower-case letters, digits and dashes; '' when not usable. */
+// The website's own top-level paths (apps/website/src/app and public/): a links page at
+// one of them would never be shown, since the site's page is picked first. /p is the
+// links page's old home, which now redirects to /<slug>.
+export const RESERVED_SLUGS = new Set([
+  'about', 'admin', 'api', 'articles', 'assets', 'checkout', 'contact', 'courses', 'dashboard',
+  'erp-media', 'fonts', 'gatherings', 'instructors', 'l', 'login', 'logo', 'p', 'payment',
+  'questionnaire', 'revalidate', 'test', 'uploads',
+])
+
+/** The page's address after the site's /: lower-case letters, digits and dashes; '' when not usable. */
 export function cleanPageSlug(value) {
   const slug = String(value ?? '').trim().toLowerCase().replace(/[\s_]+/g, '-')
   return SLUG_RE.test(slug) ? slug : ''
@@ -52,7 +61,8 @@ export function cleanLinksPage(input) {
 
   const typedSlug = String(raw.slug ?? '').trim()
   const slug = cleanPageSlug(typedSlug)
-  if (typedSlug && !slug) return { error: 'آدرس صفحه لینک‌ها فقط حروف انگلیسی کوچک، عدد و خط تیره است (مثل team-links)' }
+  if (typedSlug && !slug) return { error: 'آدرس صفحه لینک‌ها فقط حروف انگلیسی کوچک، عدد و خط تیره است (مثل kia-links)' }
+  if (RESERVED_SLUGS.has(slug)) return { error: `آدرس «${slug}» مال یکی از صفحه‌های سایت است؛ آدرس دیگری انتخاب کنید (مثل kia-links)` }
 
   const list = Array.isArray(raw.links) ? raw.links : []
   if (list.length > MAX_LINKS) return { error: `صفحه لینک‌ها حداکثر ${MAX_LINKS} لینک دارد` }

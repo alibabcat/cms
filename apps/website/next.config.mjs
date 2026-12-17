@@ -120,7 +120,9 @@ const nextConfig = {
     ]
   },
 
-  // The links page (app/p/[slug]) is for the people given its address, not for search engines.
+  // /p/<address> only redirects to the links page, now at /<address> (app/[slug]), which
+  // carries its own noindex meta (its address is set in the panel, so it has no fixed
+  // path to match here).
   async headers() {
     return [{ source: '/p/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }]
   },

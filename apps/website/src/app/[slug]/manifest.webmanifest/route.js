@@ -12,7 +12,7 @@ export async function GET(request, { params }) {
   } catch {}
   if (!page) return new Response('Not found', { status: 404 })
   const name = page.title || 'لینک‌ها'
-  const start = `/p/${slug}`
+  const start = `/${slug}`
   return Response.json(
     {
       name,

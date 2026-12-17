@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react'
 import { FiCheck, FiPlus, FiTrash2, FiArrowUp, FiArrowDown, FiCopy, FiExternalLink } from 'react-icons/fi'
 import { Input } from '@/components/ui/input'
 
-// /admin/settings → «صفحه لینک‌ها»: the links page at /p/<address> (server lib/links-page.js),
+// /admin/links-page «صفحه لینک‌ها»: the links page at /<address> (e.g. /kia-links) (server lib/links-page.js),
 // kept as one JSON value, `linksPage`. An empty address switches the page off.
 
-const PREFIX = '/p/'
+const PREFIX = '/'
 const blank = { title: '', url: '' }
 
 function parse(value) {
@@ -54,7 +54,7 @@ export default function LinksPageSettings({ value, onChange, onSubmit, saving })
           <span className="muted" style={{ display: 'flex', alignItems: 'center', padding: '0 10px', border: '1px solid var(--border)', borderInlineEnd: 0, borderRadius: '8px 0 0 8px', background: 'var(--bg-2)', fontSize: 13, whiteSpace: 'nowrap' }}>
             {origin}{PREFIX}
           </span>
-          <Input id="lp-slug" dir="ltr" value={page.slug} onChange={(e) => set({ slug: e.target.value })} placeholder="team-links" style={{ borderRadius: '0 8px 8px 0' }} />
+          <Input id="lp-slug" dir="ltr" value={page.slug} onChange={(e) => set({ slug: e.target.value })} placeholder="kia-links" style={{ borderRadius: '0 8px 8px 0' }} />
         </div>
         <small className="muted">حروف انگلیسی کوچک، عدد و خط تیره. آدرسی انتخاب کنید که حدس زدنش سخت باشد اگر نمی‌خواهید غریبه‌ها پیدایش کنند.</small>
       </div>

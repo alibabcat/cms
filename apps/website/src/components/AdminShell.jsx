@@ -28,6 +28,7 @@ import {
   FiShield,
   FiThermometer,
   FiSliders,
+  FiList,
 } from 'react-icons/fi'
 
 // Each page and the permission that opens it (server lib/roles.js PERMISSIONS); the
@@ -45,6 +46,8 @@ const NAV = [
   // Page visits and short links, one tab each (admin/AdminReports.jsx).
   { href: '/admin/reports', Icon: FiTrendingUp, label: 'گزارش‌ها', perm: ['page-report', 'link-report'] },
   { href: '/admin/links', Icon: FiLink, label: 'لینک‌های کوتاه', perm: 'links' },
+  // The public links page at /<address>, e.g. /kia-links (admin/AdminLinksPage.jsx).
+  { href: '/admin/links-page', Icon: FiList, label: 'صفحه لینک‌ها' },
   { href: '/admin/questionnaires', Icon: FiClipboard, label: 'پرسشنامه‌ها', perm: 'questionnaires' },
   { href: '/admin/leads', Icon: FiThermometer, label: 'لیدهای داغ', perm: 'leads' },
   { href: '/admin/lead-scoring', Icon: FiSliders, label: 'تنظیمات امتیاز لید', perm: 'lead-scoring' },

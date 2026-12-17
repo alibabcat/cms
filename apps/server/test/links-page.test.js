@@ -1,5 +1,5 @@
 /**
- * lib/links-page.js: the links page (/p/<slug>) as the admin saves it.
+ * lib/links-page.js: the links page (/<slug>, e.g. /kia-links) as the admin saves it.
  *
  * Run: pnpm test (apps/server)
  */
@@ -31,4 +31,10 @@ test('the page is cleaned: empty rows dropped, a bad row or address refused', ()
   assert.match(p.cleanLinksPage({ links: [{ url: 'https://a.com' }] }).error, /عنوان/)
   assert.deepEqual(p.cleanLinksPage('').value, { slug: '', title: '', description: '', links: [] })
   assert.match(p.cleanLinksPage('{bad').error, /نامعتبر/)
+})
+
+test('an address the site already uses is refused', () => {
+  assert.match(p.cleanLinksPage({ slug: 'admin' }).error, /«admin»/)
+  assert.match(p.cleanLinksPage({ slug: 'Courses' }).error, /«courses»/)
+  assert.equal(p.cleanLinksPage({ slug: 'kia-links' }).value.slug, 'kia-links')
 })
