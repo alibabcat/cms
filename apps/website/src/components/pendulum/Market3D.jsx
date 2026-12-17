@@ -653,4 +653,18 @@ export default function Market3D({ chapters = [], onFail }) {
       <span ref={setTag('greed')} className={`${pill} text-[11px] font-bold text-[var(--red)]`} style={{ opacity: 0 }}>
         طمع · اشباع خرید
       </span>
-      <span ref={setTag('fear')} classN
+      <span ref={setTag('fear')} className={`${pill} text-[11px] font-bold text-[var(--green)]`} style={{ opacity: 0 }}>
+        ترس · اشباع فروش
+      </span>
+      <span ref={setTag('asks')} className={`${pill} text-[11px] font-bold text-[var(--red)]`} style={{ opacity: 0 }}>
+        فروشندگان · دفتر سفارش
+      </span>
+      <span ref={setTag('bids')} className={`${pill} text-[11px] font-bold text-[var(--green)]`} style={{ opacity: 0 }}>
+        خریداران
+      </span>
+      <span ref={setTag('volume')} className={`${pill} text-[11px] font-bold text-[var(--muted)]`} style={{ opacity: 0 }}>
+        حجم معاملات
+      </span>
+    </div>
+  )
+}
