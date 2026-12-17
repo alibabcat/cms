@@ -62,7 +62,7 @@ export default function RootLayout({ children }) {
     <html
       lang="fa"
       dir="rtl"
-      data-theme="light"
+      data-theme="dark"
       data-scroll-behavior="smooth"
       className={vazirmatn.variable}
       suppressHydrationWarning

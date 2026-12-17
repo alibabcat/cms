@@ -41,10 +41,10 @@ export default function Header({ ctaHref = '/courses' }) {
   const [open, setOpen] = useState(false)
   const [logoUrl, setLogoUrl] = useState('/uploads/kiawosch.png')
   const [user, setUser] = useState(null)
-  // Starts at the server-rendered default (light); public/theme-bootstrap.js
+  // Starts at the server-rendered default (dark); public/theme-bootstrap.js
   // has already applied a stored choice to <html> before paint, and the effect
   // below syncs this state to it after hydration.
-  const [theme, setTheme] = useState('light')
+  const [theme, setTheme] = useState('dark')
   const pathname = usePathname()
   // «ورود» brings the visitor back to the page they were on once signed in.
   const loginHref = pathname && pathname !== '/' && !pathname.startsWith('/login') ? `/login?redirect=${encodeURIComponent(pathname)}` : '/login'
@@ -54,7 +54,7 @@ export default function Header({ ctaHref = '/courses' }) {
     try {
       stored = localStorage.getItem('theme-choice')
     } catch {}
-    if (stored === 'dark') setTheme('dark')
+    if (stored === 'light') setTheme('light')
   }, [])
 
   // Close mobile menu on page change
