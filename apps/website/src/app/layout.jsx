@@ -3,7 +3,7 @@ import PersianValidation from '@/components/PersianValidation.jsx'
 import NavigationProgress from '@/components/NavigationProgress.jsx'
 import AttributionCapture from '@/components/AttributionCapture.jsx'
 import { Partytown } from '@qwik.dev/partytown/react'
-import { GA_ID, GoogleAnalyticsScripts, GoogleAnalyticsPageViews } from '@/components/GoogleAnalytics.jsx'
+import { GA_ID, GA_TOGGLE, GoogleAnalyticsScripts, GoogleAnalyticsPageViews } from '@/components/GoogleAnalytics.jsx'
 import localFont from 'next/font/local'
 import './globals.css'
 import { getSettings } from '@/lib/server-api'
@@ -70,8 +70,9 @@ export default function RootLayout({ children }) {
           {/* Partytown runs Google Analytics in a web worker, off the main thread.
               Its library is copied to public/~partytown by the dev/build scripts.
               `forward` gives the main thread a queued window.gtag that relays
-              into the worker (components/GoogleAnalytics.jsx). */}
-          <Partytown lib="/~partytown/" forward={['dataLayer.push', 'gtag']} />
+              into the worker, and the GA_TOGGLE that turns GA off on /admin
+              and /test (components/GoogleAnalytics.jsx). */}
+          <Partytown lib="/~partytown/" forward={['dataLayer.push', 'gtag', GA_TOGGLE]} />
           <GoogleAnalyticsScripts />
         </head>
       )}

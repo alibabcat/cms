@@ -8,8 +8,15 @@ import { usePathname, useSearchParams } from 'next/navigation'
 export const GA_ID = process.env.NEXT_PUBLIC_GA_ID || ''
 
 // The admin panel is not the public site (same rule as AttributionCapture), and
-// /test is a sandbox kept out of Google entirely.
+// /test is a sandbox kept out of Google entirely. Skipping their page_view alone
+// is not enough: gtag.js still loads there, and GA4's enhanced measurement
+// (scrolls, outbound clicks, site search) and session pings would count the
+// visit. So GA is switched off on these paths with its own kill switch,
+// window['ga-disable-<ID>'], which drops every hit while it is true.
 const UNTRACKED = /^\/(admin|api|test)(\/|$)/
+
+/** Name of the worker-side function that flips the kill switch (layout.jsx `forward`). */
+export const GA_TOGGLE = 'kiaGaOff'
 
 /**
  * The gtag scripts, for <head>. `type="text/partytown"` keeps the browser from
@@ -20,6 +27,12 @@ const UNTRACKED = /^\/(admin|api|test)(\/|$)/
 export function GoogleAnalyticsScripts() {
   if (!GA_ID) return null
   const id = JSON.stringify(GA_ID)
+  // Runs in the Partytown worker, whose `location` mirrors the page's: a visit
+  // that lands on /admin or /test starts with GA off. ${GA_TOGGLE} flips it on
+  // in-site navigations (PageViews below), queued ahead of that page's page_view.
+  const killSwitch =
+    `window.${GA_TOGGLE}=function(off){window['ga-disable-'+${id}]=!!off};` +
+    `window.${GA_TOGGLE}(new RegExp(${JSON.stringify(UNTRACKED.source)}).test(location.pathname));`
   return (
     <>
       <script
@@ -29,7 +42,7 @@ export function GoogleAnalyticsScripts() {
       <script
         type="text/partytown"
         dangerouslySetInnerHTML={{
-          __html: `window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};gtag('js',new Date());gtag('config',${id},{send_page_view:false});`,
+          __html: `${killSwitch}window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};gtag('js',new Date());gtag('config',${id},{send_page_view:false});`,
         }}
       />
     </>
@@ -47,7 +60,10 @@ function PageViews() {
   const search = useSearchParams()?.toString() || ''
 
   useEffect(() => {
-    if (!pathname || UNTRACKED.test(pathname) || typeof window.gtag !== 'function') return
+    if (!pathname) return
+    const off = UNTRACKED.test(pathname)
+    if (typeof window[GA_TOGGLE] === 'function') window[GA_TOGGLE](off)
+    if (off || typeof window.gtag !== 'function') return
     window.gtag('event', 'page_view', {
       page_location: window.location.href,
       page_path: pathname + (search ? `?${search}` : ''),
