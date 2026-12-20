@@ -1272,6 +1272,10 @@ tr:last-child td { border-bottom: none; }
 .admin-side a svg { width: 17px; height: 17px; flex-shrink: 0; }
 .admin-side a:hover, .admin-side a.active { color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
 .admin-main { flex: 1; padding: 30px; text-align: right; }
+/* The nav links scroll inside a shadcn ScrollArea between the logo and the footer;
+   the gap keeps the (inline-end) scrollbar off the links. */
+.admin-nav-scroll { flex: 1 1 auto; min-height: 0; margin-inline-end: -8px; }
+.admin-nav-links { padding-inline-end: 14px; }
 
 .admin-mobile-header {
   display: none;

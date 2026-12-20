@@ -5,6 +5,7 @@ import { useRouter, usePathname } from 'next/navigation'
 import { PanelRoleContext } from '@/admin/PanelRole.jsx'
 import { api, clearSession } from '@/lib/api.js'
 import NavLink from '@/components/NavLink.jsx'
+import { ScrollArea } from '@/components/ui/scroll-area.jsx'
 import {
   FiGrid,
   FiTrendingUp,
@@ -169,11 +170,15 @@ export default function AdminShell({ children }) {
               </button>
             </div>
 
-            {links.map(({ href, exact, Icon, label }) => (
-              <NavLink key={href} href={href} exact={exact} onClick={() => setMobileOpen(false)}>
-                <Icon /> {label}
-              </NavLink>
-            ))}
+            <ScrollArea className="admin-nav-scroll">
+              <div className="admin-nav-links">
+                {links.map(({ href, exact, Icon, label }) => (
+                  <NavLink key={href} href={href} exact={exact} onClick={() => setMobileOpen(false)}>
+                    <Icon /> {label}
+                  </NavLink>
+                ))}
+              </div>
+            </ScrollArea>
 
             <div style={{ marginTop: 'auto', paddingTop: 20, borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
               <NavLink href="/" style={{ fontSize: 13 }} onClick={() => setMobileOpen(false)}>
@@ -204,11 +209,15 @@ export default function AdminShell({ children }) {
           <span className="logo-badge" style={{ display: 'none' }}>ک</span>
           <span style={{ fontSize: 16 }}>پنل مدیریت</span>
         </div>
-        {links.map(({ href, exact, Icon, label }) => (
-          <NavLink key={href} href={href} exact={exact}>
-            <Icon /> {label}
-          </NavLink>
-        ))}
+        <ScrollArea className="admin-nav-scroll">
+          <div className="admin-nav-links">
+            {links.map(({ href, exact, Icon, label }) => (
+              <NavLink key={href} href={href} exact={exact}>
+                <Icon /> {label}
+              </NavLink>
+            ))}
+          </div>
+        </ScrollArea>
         <div style={{ marginTop: 'auto', paddingTop: 20 }}>
           <NavLink href="/" style={{ fontSize: 13 }}>
             <FiArrowRight /> بازگشت به سایت
