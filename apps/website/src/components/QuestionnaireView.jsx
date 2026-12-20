@@ -376,6 +376,14 @@ export default function QuestionnaireView({ returnTo: returnToProp = null, prefi
         setStage(draft.stage === 'contact' ? 'contact' : 'question')
         return
       }
+      // The class site sends a visitor here only when the server has no
+      // completed questionnaire for their phone, so a report this browser kept
+      // from before (one since deleted, or someone else's) is stale: showing it
+      // would send them back to a webinar that refuses them again.
+      if (returnToProp) {
+        localStorage.removeItem(RESULT_KEY)
+        return
+      }
       const saved = JSON.parse(localStorage.getItem(RESULT_KEY) || 'null')
       if (saved?.report) {
         setResult(saved)
@@ -536,14 +544,25 @@ export default function QuestionnaireView({ returnTo: returnToProp = null, prefi
 
     setLoading(true)
     try {
-      const res = await api.post(`/questionnaire/${submission.id}/complete`, {
-        token: submission.token,
+      const body = {
         answers,
         name: contact.name.trim(),
         phone: normalizePhone(contact.phone),
         email: contact.email.trim(),
         ...getAttribution(),
-      })
+      }
+      let res
+      try {
+        res = await api.post(`/questionnaire/${submission.id}/complete`, { ...body, token: submission.token })
+      } catch (err) {
+        // A draft this browser kept whose submission is gone on the server
+        // (deleted by an admin): the answers are still here, so they go into a
+        // new submission instead of dead-ending on "not found".
+        if (err.status !== 404) throw err
+        const fresh = await api.post('/questionnaire/start', getAttribution())
+        setSubmission({ id: fresh.id, token: fresh.token })
+        res = await api.post(`/questionnaire/${fresh.id}/complete`, { ...body, token: fresh.token })
+      }
       setResult(res.result)
       setJustCompleted(true)
       setStage('result')
