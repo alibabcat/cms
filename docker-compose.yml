@@ -57,6 +57,10 @@ services:
       # see apps/website/src/lib/seo.js). Unset or anything else: indexed. Read at
       # runtime, so changing it needs a restart, not a rebuild.
       SITE_NOINDEX: ${SITE_NOINDEX:-}
+      # Comma-separated origins of the class site (livekit) a finished
+      # questionnaire may send its visitor back to (/questionnaire?returnTo=),
+      # see apps/website/src/lib/webinar-return.js. Read at runtime.
+      WEBINAR_RETURN_ORIGINS: ${WEBINAR_RETURN_ORIGINS:-}
     volumes:
       # Next data cache with the last course list the ERP answered, so a
       # redeploy while the ERP is down still has it.

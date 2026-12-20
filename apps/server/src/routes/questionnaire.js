@@ -308,6 +308,21 @@ function adminId(req) {
   return Number.isInteger(id) && id > 0 ? id : null
 }
 
+// Whether a mobile number has a completed questionnaire. Asked server to server
+// by the class site (livekit) before it lets a visitor into a public webinar
+// that requires the questionnaire, with an API token. Says only yes or no and
+// when: no answers, scores or names leave through here.
+router.get('/completed', authRequired, allow('questionnaires'), async (req, res) => {
+  const phone = normalizeMobile(req.query.phone)
+  if (!/^09\d{9}$/.test(phone)) return res.status(400).json({ message: 'شماره موبایل معتبر نیست' })
+  const row = await prisma.questionnaireSubmission.findFirst({
+    where: { phone, status: 'COMPLETED' },
+    orderBy: { completedAt: 'desc' },
+    select: { completedAt: true },
+  })
+  res.json({ completed: Boolean(row), completedAt: row?.completedAt ?? null })
+})
+
 router.get('/admin/all', authRequired, allow('questionnaires'), async (req, res) => {
   const rows = await prisma.questionnaireSubmission.findMany({
     orderBy: { createdAt: 'desc' },

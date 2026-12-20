@@ -25,6 +25,11 @@ import {
 const DRAFT_KEY = 'questionnaire:draft:v1'
 // The last finished report, so a refresh of the result page does not lose it.
 const RESULT_KEY = 'questionnaire:result:v1'
+// The webinar (class site) this visit came from, kept across a refresh or a
+// sign-in round trip so the result page can still send the visitor back. Only
+// ever written from the page's checked `returnTo` (lib/webinar-return.js).
+const RETURN_KEY = 'questionnaire:return:v1'
+const RETURN_TTL_MS = 24 * 60 * 60_000
 const QUESTION_COUNT = questions.length
 
 const SECTION_LABELS = {
@@ -112,7 +117,17 @@ function SkillChart({ dimensions }) {
   )
 }
 
-function ResultView({ result, onRestart }) {
+/** «بازگشت به وبینار»: back to the class site's /join page this visit came from. */
+function WebinarReturn({ href }) {
+  if (!href) return null
+  return (
+    <a href={href} className="btn btn-gold">
+      <FiArrowLeft /> بازگشت و ورود به وبینار
+    </a>
+  )
+}
+
+function ResultView({ result, onRestart, returnTo }) {
   const report = result?.report
   if (!report) {
     return (
@@ -124,6 +139,7 @@ function ResultView({ result, onRestart }) {
             <h1>از تکمیل پرسشنامه سپاسگزاریم</h1>
             <p className="muted-sub">پاسخ‌های شما با موفقیت ثبت شد.</p>
             <div className="questionnaire-actions is-result">
+              <WebinarReturn href={returnTo} />
               <Link href="/courses" className="btn btn-gold">مشاهده دوره‌های آموزشی</Link>
               <button type="button" className="btn btn-outline" onClick={onRestart}><FiRefreshCw /> انجام دوباره</button>
             </div>
@@ -240,7 +256,8 @@ function ResultView({ result, onRestart }) {
           </div>
 
           <div className="questionnaire-actions is-result">
-            <Link href="/courses" className="btn btn-gold">مشاهده دوره‌های آموزشی</Link>
+            <WebinarReturn href={returnTo} />
+            <Link href="/courses" className={returnTo ? 'btn btn-outline' : 'btn btn-gold'}>مشاهده دوره‌های آموزشی</Link>
             <Link href="/contact" className="btn btn-outline">درخواست مشاوره</Link>
             <button type="button" className="btn btn-outline" onClick={onRestart}><FiRefreshCw /> انجام دوباره</button>
           </div>
@@ -250,7 +267,12 @@ function ResultView({ result, onRestart }) {
   )
 }
 
-export default function QuestionnaireView() {
+/**
+ * `returnTo`: the webinar's /join link, already checked against the allowed
+ * origins by the page (lib/webinar-return.js); null when there is none.
+ */
+export default function QuestionnaireView({ returnTo: returnToProp = null }) {
+  const [returnTo, setReturnTo] = useState(returnToProp)
   const [stage, setStage] = useState('intro') // intro | question | contact | result
   const [contact, setContact] = useState({ name: '', phone: '', email: '' })
   const [fieldErrors, setFieldErrors] = useState({})
@@ -269,6 +291,20 @@ export default function QuestionnaireView() {
   useEffect(() => {
     latestRef.current = { submission, answers, completed: stage === 'result' }
   }, [submission, answers, stage])
+
+  // Remember the way back to the webinar for this browser for a day, so a
+  // refresh or a sign-in on the way does not lose it.
+  useEffect(() => {
+    try {
+      if (returnToProp) {
+        localStorage.setItem(RETURN_KEY, JSON.stringify({ url: returnToProp, at: Date.now() }))
+        return
+      }
+      const saved = JSON.parse(localStorage.getItem(RETURN_KEY) || 'null')
+      if (saved?.url && Date.now() - Number(saved.at) < RETURN_TTL_MS) setReturnTo(saved.url)
+      else localStorage.removeItem(RETURN_KEY)
+    } catch {}
+  }, [returnToProp])
 
   // Restore an unfinished draft after an accidental refresh, or the last
   // finished report. The token only unlocks this browser's own draft.
@@ -478,7 +514,7 @@ export default function QuestionnaireView() {
   }
 
   if (stage === 'result' && result) {
-    return <ResultView result={result} onRestart={restart} />
+    return <ResultView result={result} onRestart={restart} returnTo={returnTo} />
   }
 
   if (stage === 'question') {
