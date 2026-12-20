@@ -44,7 +44,7 @@ export default function LinksPageSettings({ value, onChange, onSubmit, saving })
     <form onSubmit={onSubmit} className="card" style={{ maxWidth: 760, textAlign: 'right' }}>
       <h3 style={{ marginBottom: 8, fontSize: 17, color: 'var(--gold)' }}>صفحه لینک‌ها</h3>
       <p className="muted" style={{ fontSize: 13, lineHeight: 1.9, marginBottom: 18 }}>
-        یک صفحه ساده با فهرست لینک‌ها؛ کنار هر لینک دکمه «کپی» است که عنوان و آدرس را با هم کپی می‌کند. هر کس آدرس صفحه را داشته باشد آن را می‌بیند،
+        یک صفحه ساده با فهرست لینک‌ها؛ کنار هر لینک دکمه «کپی» است که فقط آدرس لینک را کپی می‌کند. هر کس آدرس صفحه را داشته باشد آن را می‌بیند،
         ولی گوگل و موتورهای جستجو آن را ایندکس نمی‌کنند. روی گوشی می‌شود آن را به صفحه اصلی اضافه کرد تا مثل یک برنامه باز شود. با خالی کردن آدرس، صفحه خاموش می‌شود.
       </p>
 

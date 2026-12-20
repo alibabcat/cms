@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FiCopy, FiCheck, FiExternalLink, FiSearch, FiSmartphone, FiShare, FiPlusSquare } from 'react-icons/fi'
 
-// The links page (app/p/[slug]): each link with a button that copies its title and
-// address together, ready to paste in a chat. Made to live on a phone's home screen.
+// The links page (app/[slug], e.g. /kia-links): each link with a button that copies its
+// address, ready to paste in a chat. Made to live on a phone's home screen.
 
 /** A site path (/questionnaire) as a full address, so a pasted link works anywhere. */
 const absolute = (url) => (url.startsWith('/') && typeof window !== 'undefined' ? `${window.location.origin}${url}` : url)
@@ -113,7 +113,8 @@ export default function LinksPageView({ title, description, links }) {
     if (ok) setTimeout(() => setCopied((c) => (c === key ? null : c)), 1800)
   }
 
-  const asText = (l) => `${l.title}\n${absolute(l.url)}`
+  // Only the address: the title stays on the page, not in what is pasted.
+  const asText = (l) => absolute(l.url)
 
   return (
     <main className="lp">
@@ -122,7 +123,7 @@ export default function LinksPageView({ title, description, links }) {
         {description && <p>{description}</p>}
         <div className="lp-actions">
           {links.length > 1 && (
-            <button type="button" className="lp-btn" onClick={() => copy('all', list.map(asText).join('\n\n'))}>
+            <button type="button" className="lp-btn" onClick={() => copy('all', list.map(asText).join('\n'))}>
               {copied === 'all' ? <FiCheck /> : <FiCopy />} {copied === 'all' ? 'کپی شد' : `کپی همه (${list.length.toLocaleString('fa-IR')})`}
             </button>
           )}
