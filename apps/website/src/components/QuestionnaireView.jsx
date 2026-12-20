@@ -117,23 +117,69 @@ function SkillChart({ dimensions }) {
   )
 }
 
-/** «بازگشت به وبینار»: back to the class site's /join page this visit came from. */
-function WebinarReturn({ href }) {
+const RETURN_DELAY_S = 5
+
+/**
+ * «بازگشت به وبینار»: back to the class site's /join page this visit came from.
+ * `auto` (just completed here): goes back by itself after RETURN_DELAY_S
+ * seconds, counting down, unless the visitor cancels to read their report.
+ */
+function WebinarReturn({ href, auto = false }) {
+  const [left, setLeft] = useState(auto ? RETURN_DELAY_S : null)
+  useEffect(() => {
+    if (!href || left === null) return
+    if (left <= 0) {
+      window.location.assign(href)
+      return
+    }
+    const id = setTimeout(() => setLeft(left - 1), 1000)
+    return () => clearTimeout(id)
+  }, [href, left])
   if (!href) return null
   return (
-    <a href={href} className="btn btn-gold">
-      <FiArrowLeft /> بازگشت و ورود به وبینار
-    </a>
+    <>
+      <a href={href} className="btn btn-gold">
+        <FiArrowLeft /> بازگشت و ورود به وبینار
+      </a>
+      {left !== null && (
+        <p className="muted" role="status" style={{ flexBasis: '100%', textAlign: 'center', fontSize: 13, margin: 0 }}>
+          {left > 0 ? `تا ${fa(left)} ثانیهٔ دیگر به وبینار بازمی‌گردید.` : 'در حال بازگشت به وبینار…'}{' '}
+          {left > 0 && (
+            <button type="button" className="btn-link" onClick={() => setLeft(null)} style={{ background: 'none', border: 0, padding: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer' }}>
+              می‌خواهم نتیجه را ببینم
+            </button>
+          )}
+        </p>
+      )}
+    </>
   )
 }
 
-function ResultView({ result, onRestart, returnTo }) {
+/**
+ * The way back at the top of the result, where a webinar visitor sees it
+ * first: the report below is long, and its own button sits at the bottom.
+ */
+function WebinarReturnBanner({ href, auto }) {
+  if (!href) return null
+  return (
+    <div
+      className="questionnaire-actions is-result"
+      style={{ flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginBottom: 20, padding: '14px 16px', border: '1px solid rgba(212,175,55,.45)', borderRadius: 14 }}
+    >
+      <p style={{ flexBasis: '100%', textAlign: 'center', margin: 0, fontWeight: 600 }}>پرسشنامه ثبت شد؛ اکنون می‌توانید وارد وبینار شوید.</p>
+      <WebinarReturn href={href} auto={auto} />
+    </div>
+  )
+}
+
+function ResultView({ result, onRestart, returnTo, autoReturn = false }) {
   const report = result?.report
   if (!report) {
     return (
       <section className="questionnaire-page">
         <div className="container" style={{ maxWidth: 920 }}>
           <div className="questionnaire-result card">
+            <WebinarReturnBanner href={returnTo} auto={autoReturn} />
             <div className="questionnaire-result-icon"><FiCheckCircle /></div>
             <span className="badge badge-gold">پرسشنامه ثبت شد</span>
             <h1>از تکمیل پرسشنامه سپاسگزاریم</h1>
@@ -154,6 +200,7 @@ function ResultView({ result, onRestart, returnTo }) {
     <section className="questionnaire-page">
       <div className="container" style={{ maxWidth: 960 }}>
         <div className="questionnaire-result card qr">
+          <WebinarReturnBanner href={returnTo} auto={autoReturn} />
           <div className="questionnaire-result-icon"><FiAward /></div>
           <span className="badge badge-gold">نتیجه ارزیابی شما</span>
           <h1>{knowledge.headline}</h1>
@@ -270,11 +317,15 @@ function ResultView({ result, onRestart, returnTo }) {
 /**
  * `returnTo`: the webinar's /join link, already checked against the allowed
  * origins by the page (lib/webinar-return.js); null when there is none.
+ * `prefill`: { name, phone } the class site sent with that link, filled into
+ * the last step. Its phone cannot be changed there: the class site lets the
+ * visitor in by finding a completed questionnaire under that very number.
  */
-export default function QuestionnaireView({ returnTo: returnToProp = null }) {
+export default function QuestionnaireView({ returnTo: returnToProp = null, prefill = null }) {
   const [returnTo, setReturnTo] = useState(returnToProp)
   const [stage, setStage] = useState('intro') // intro | question | contact | result
-  const [contact, setContact] = useState({ name: '', phone: '', email: '' })
+  const [contact, setContact] = useState({ name: prefill?.name || '', phone: prefill?.phone || '', email: '' })
+  const lockedPhone = prefill?.phone || ''
   const [fieldErrors, setFieldErrors] = useState({})
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -282,6 +333,9 @@ export default function QuestionnaireView({ returnTo: returnToProp = null }) {
   const [answers, setAnswers] = useState({})
   const [index, setIndex] = useState(0)
   const [result, setResult] = useState(null)
+  // Finished on this visit (not a saved report reopened later): only then does
+  // the result page send a webinar visitor back by itself.
+  const [justCompleted, setJustCompleted] = useState(false)
   const latestRef = useRef({ submission: null, answers: {}, completed: false })
 
   const question = questions[index]
@@ -312,7 +366,10 @@ export default function QuestionnaireView({ returnTo: returnToProp = null }) {
     try {
       const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null')
       if (draft?.submission?.id && draft?.submission?.token && !draft.completed) {
-        setContact((prev) => ({ ...prev, ...(draft.contact || {}) }))
+        // A draft's blank fields do not wipe what the webinar link filled in,
+        // and the webinar's phone always wins.
+        const saved = Object.fromEntries(Object.entries(draft.contact || {}).filter(([, v]) => v))
+        setContact((prev) => ({ ...prev, ...saved, ...(lockedPhone ? { phone: lockedPhone } : {}) }))
         setSubmission(draft.submission)
         setAnswers(draft.answers && typeof draft.answers === 'object' ? draft.answers : {})
         setIndex(Math.max(0, Math.min(QUESTION_COUNT - 1, Number(draft.index) || 0)))
@@ -488,6 +545,7 @@ export default function QuestionnaireView({ returnTo: returnToProp = null }) {
         ...getAttribution(),
       })
       setResult(res.result)
+      setJustCompleted(true)
       setStage('result')
       latestRef.current.completed = true
       try {
@@ -514,7 +572,7 @@ export default function QuestionnaireView({ returnTo: returnToProp = null }) {
   }
 
   if (stage === 'result' && result) {
-    return <ResultView result={result} onRestart={restart} returnTo={returnTo} />
+    return <ResultView result={result} onRestart={restart} returnTo={returnTo} autoReturn={justCompleted} />
   }
 
   if (stage === 'question') {
@@ -605,7 +663,9 @@ export default function QuestionnaireView({ returnTo: returnToProp = null }) {
               <Input
                 type="tel"
                 value={contact.phone}
+                readOnly={Boolean(lockedPhone)}
                 onChange={(e) => {
+                  if (lockedPhone) return
                   setContact({ ...contact, phone: e.target.value })
                   setFieldErrors((prev) => ({ ...prev, phone: '' }))
                 }}
@@ -616,6 +676,7 @@ export default function QuestionnaireView({ returnTo: returnToProp = null }) {
                 style={{ textAlign: 'right' }}
                 aria-invalid={!!fieldErrors.phone}
               />
+              {lockedPhone && <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>همان شماره‌ای که با آن وارد جلسه شده‌اید.</p>}
               <FieldError message={fieldErrors.phone} />
             </div>
 
