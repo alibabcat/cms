@@ -2,21 +2,13 @@
 
 import { Suspense, useEffect } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
+import { GA_ID, GA_TOGGLE, UNTRACKED } from '@/lib/ga.js'
 
-// The GA4 measurement ID (G-XXXXXXXXXX). Inlined at build time through
-// next.config.mjs `env`; without it nothing below renders and GA never loads.
-export const GA_ID = process.env.NEXT_PUBLIC_GA_ID || ''
-
-// The admin panel is not the public site (same rule as AttributionCapture), and
-// /test is a sandbox kept out of Google entirely. Skipping their page_view alone
+// /admin, /api and /test are not counted (lib/ga.js UNTRACKED). Skipping their page_view alone
 // is not enough: gtag.js still loads there, and GA4's enhanced measurement
 // (scrolls, outbound clicks, site search) and session pings would count the
 // visit. So GA is switched off on these paths with its own kill switch,
 // window['ga-disable-<ID>'], which drops every hit while it is true.
-const UNTRACKED = /^\/(admin|api|test)(\/|$)/
-
-/** Name of the worker-side function that flips the kill switch (layout.jsx `forward`). */
-export const GA_TOGGLE = 'kiaGaOff'
 
 /**
  * The gtag scripts, for <head>. `type="text/partytown"` keeps the browser from
