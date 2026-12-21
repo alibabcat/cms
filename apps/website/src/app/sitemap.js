@@ -28,7 +28,8 @@ export default async function sitemap() {
     { url: url('/'), changeFrequency: 'daily', priority: 1 },
     { url: url('/courses'), changeFrequency: 'daily', priority: 0.9 },
     ...courses.map((c) => ({ url: url(`/courses/${encodeURIComponent(c.slug)}`), changeFrequency: 'weekly', priority: 0.9 })),
-    ...instructors.map((i) => ({ url: url(`/instructors/${encodeURIComponent(i.slug)}`), changeFrequency: 'weekly', priority: 0.7 })),
+    // A teacher marked noindex in the ERP stays out, as their page's robots tag says.
+    ...instructors.filter((i) => !i.noIndex).map((i) => ({ url: url(`/instructors/${encodeURIComponent(i.slug)}`), changeFrequency: 'weekly', priority: 0.7 })),
     { url: url('/gatherings'), changeFrequency: 'weekly', priority: 0.6 },
     ...events.map((e) => ({ url: url(`/gatherings/${encodeURIComponent(e.slug)}`), changeFrequency: 'weekly', priority: 0.6 })),
     { url: url('/articles'), changeFrequency: 'weekly', priority: 0.6 },

@@ -83,7 +83,13 @@ export async function generateMetadata({ params, searchParams }) {
   const title = i.metaTitle || (i.title ? `${i.name} | ${i.title}` : i.name)
   const description = i.metaDescription || i.summary || undefined
   const image = i.ogImage || i.portraitUrl
-  return pageMetadata({ title, description, path: `/instructors/${i.slug}`, image, type: 'profile' })
+  const keywords = Array.isArray(i.metaKeywords) && i.metaKeywords.length ? i.metaKeywords : undefined
+  return {
+    ...pageMetadata({ title, description, path: `/instructors/${i.slug}`, image, type: 'profile' }),
+    ...(keywords && { keywords }),
+    // «عدم نمایش در موتورهای جست‌وجو» on the ERP teacher; otherwise the root layout's robots.
+    ...(i.noIndex && { robots: { index: false, follow: true } }),
+  }
 }
 
 function Section({ icon: Icon, title, children, id }) {
