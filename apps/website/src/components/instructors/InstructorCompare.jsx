@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { FiUser, FiX, FiColumns, FiArrowUp } from 'react-icons/fi'
 import { CLASS_MODE_LABEL } from '@/components/instructors/labels.js'
 import TeacherPhoto, { restingImage } from '@/components/instructors/TeacherPhoto.jsx'
-import SeatMeter, { isFull, unavailableLabel } from '@/components/instructors/SeatMeter.jsx'
+import SeatMeter, { SHOW_OPEN_SEATS, isFull, unavailableLabel } from '@/components/instructors/SeatMeter.jsx'
 
 /**
  * Up to three teachers side by side, from what the admin entered and nothing else:
@@ -26,7 +26,7 @@ export default function InstructorCompare({ teachers, soldOut, onRemove, onChoos
     ['سبک آموزش', (t) => ((t.styleTraits || []).length ? t.styleTraits.join('، ') : t.teachingStyle || '—')],
     ['زمان کلاس', (t) => t.scheduleText || '—'],
     ['نوع کلاس', (t) => CLASS_MODE_LABEL[t.classMode] || '—'],
-    ['ظرفیت', (t) => (t.seats ? <SeatMeter seats={t.seats} compact /> : '—')],
+    ['ظرفیت', (t) => (!t.seats ? '—' : SHOW_OPEN_SEATS || isFull(t) ? <SeatMeter seats={t.seats} compact /> : 'ثبت‌نام باز')],
     ['ویدئو', (t) => (t.introVideoUrl ? <Link href={`${profile(t)}#intro`}>مشاهده</Link> : '—')],
     ['پروفایل', (t) => <Link href={profile(t)}>جزئیات</Link>],
   ]

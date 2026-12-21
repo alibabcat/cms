@@ -3,6 +3,12 @@ import { FiLock, FiUsers } from 'react-icons/fi'
 const fa = (n) => Number(n || 0).toLocaleString('fa-IR')
 
 /**
+ * Off for now: an open class shows no «… صندلی خالی از …» count or bar. A full or closed
+ * class still says so. Set to true to show the count again.
+ */
+export const SHOW_OPEN_SEATS = false
+
+/**
  * A teacher's class capacity, from the ERP (`seats`: capacity, taken, remaining, full,
  * closed). Real numbers only — never a made-up «only a few left» (GM-19): the bar fills
  * with the confirmed registrations, and a full class says so with the reason (CM-06,
@@ -29,6 +35,7 @@ export default function SeatMeter({ seats, compact = false }) {
       </div>
     )
   }
+  if (!SHOW_OPEN_SEATS) return null
   return (
     <div className={`ip-seats${compact ? ' is-compact' : ''}`}>
       <span className="ip-seats-label">
