@@ -44,6 +44,45 @@ import Image from 'next/image'
 /** At most this many student videos on the course page; the rest are on each teacher's profile. */
 const COURSE_VIDEOS_MAX = 6
 
+/**
+ * One of the course's people as a small card: a teacher opens the picker's carousel at
+ * them; a mentor (never a choice) links to their profile.
+ */
+function TeacherMini({ person, course }) {
+  const full = person.type !== 'MENTOR' && isFull(person)
+  const inner = (
+    <>
+      <span className="ip-mini-img">
+        <GlowImage as="span" variant="waves" frameClassName="ip-card-glow">
+          {restingImage(person) ? <TeacherPhoto teacher={person} loading="lazy" /> : <FiUser />}
+        </GlowImage>
+        {full && <span className="ip-card-full" aria-hidden="true">{person.seats.full ? 'تکمیل' : 'ثبت‌نام بسته'}</span>}
+      </span>
+      <span className="ip-mini-name">{person.name}</span>
+      {person.title && <span className="ip-mini-title">{person.title}</span>}
+    </>
+  )
+  if (person.type === 'MENTOR') {
+    return (
+      <Link href={`/instructors/${person.slug}?course=${encodeURIComponent(course.slug)}`} className="ip-mini is-mentor">
+        <span className="ip-mini-role"><FiShield /> مدرس ناظر</span>
+        {inner}
+      </Link>
+    )
+  }
+  return (
+    <button
+      type="button"
+      className={`ip-mini${full ? ' is-full' : ''}`}
+      aria-haspopup="dialog"
+      aria-label={`${person.name}${person.title ? `، ${person.title}` : ''}${full ? ` — ${unavailableLabel(person)}` : ''}`}
+      onClick={() => window.dispatchEvent(new CustomEvent(OPEN_TEACHER_EVENT, { detail: person.slug }))}
+    >
+      {inner}
+    </button>
+  )
+}
+
 export default function CourseDetailView({ course, teachers = [], mentors = [], studentVideos = [], pickerSettings }) {
   // The top of the «الان وقتشه» funnel (BI-01), on courses that have teachers to choose.
   const hasTeachers = teachers.length > 0
@@ -134,6 +173,33 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
                     <FiGift /> آنچه در این دوره دریافت می‌کنید
                   </h3>
                   <CoursePackage pkg={details.package} />
+                </div>
+              )}
+
+              {/* «مدرسین دوره»: the supervising mentor(s), then the teachers to choose from.
+                  A course's teachers are only its «مدرسین» in the ERP: with none, no box. */}
+              {(mentors.length > 0 || teachers.length > 0) && (
+                <div className="course-section-card" id="course-teachers">
+                  <div className="row-between" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 12, marginBottom: 6, gap: 10, flexWrap: 'wrap' }}>
+                    <h3 className="course-section-title" style={{ borderBottom: 'none', paddingBottom: 0, margin: 0 }}>
+                      <FiUsers /> مدرسین دوره
+                    </h3>
+                    {hasTeachers && !course.soldOut && (
+                      <a href="#instructors" className="btn btn-outline btn-sm">
+                        مدرس خودت رو انتخاب کن <FiArrowLeft />
+                      </a>
+                    )}
+                  </div>
+                  {hasTeachers && (
+                    <p className="muted" style={{ fontSize: 13, lineHeight: 1.9, marginTop: 8 }}>
+                      {mentors.length > 0 ? 'همه‌ی کلاس‌ها زیر نظر مدرس ناظر برگزار می‌شوند؛ ' : ''}برای دیدن پروفایل، ویدئوی معرفی و ظرفیت هر مدرس روی کارتش بزنید.
+                    </p>
+                  )}
+                  <ul className="ip-minis">
+                    {[...mentors, ...teachers].map((t) => (
+                      <li key={t.slug}><TeacherMini person={t} course={course} /></li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
@@ -259,32 +325,6 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
                 </div>
                 )}
               </div>
-              )}
-
-              {/* Box E: the course's supervising teacher. With a picker above, the teachers and
-                  mentor are already shown there. A course's teachers are only its «مدرسین»
-                  in the ERP: with none, no teacher box is shown. */}
-              {teachers.length === 0 && mentors.length > 0 && (
-                <div className="course-section-card">
-                  <h3 className="course-section-title">
-                    <FiAward /> مدرس ناظر دوره
-                  </h3>
-                  {mentors.map((m) => (
-                    <div key={m.id} style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-                      {restingImage(m) && (
-                        <span style={{ display: 'block', width: 80, height: 100, borderRadius: 16, overflow: 'hidden', flex: 'none' }}>
-                          <TeacherPhoto teacher={m} alt={m.name} loading="lazy" />
-                        </span>
-                      )}
-                      <div style={{ flex: 1, minWidth: 220 }}>
-                        <h4 style={{ fontSize: 17, fontWeight: 900, color: 'var(--text)' }}>{m.name}</h4>
-                        {m.title && <p className="muted" style={{ fontSize: 13, marginTop: 2 }}>{m.title}</p>}
-                        {m.summary && <p style={{ fontSize: 13.5, marginTop: 6, lineHeight: 1.8, whiteSpace: 'pre-line' }}>{m.summary}</p>}
-                        <Link href={`/instructors/${m.slug}`} className="btn btn-outline btn-sm" style={{ marginTop: 8 }}>مشاهده پروفایل</Link>
-                      </div>
-                    </div>
-                  ))}
-                </div>
               )}
 
               {/* Student experience (wireframe 01): videos from this course's teachers' students. */}
@@ -519,24 +559,7 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
                 <h3 className="course-section-title"><FiUsers /> مدرسین دوره</h3>
                 <ul className="ip-minis is-aside">
                   {teachers.map((t) => (
-                    <li key={t.slug}>
-                      <button
-                        type="button"
-                        className={`ip-mini${isFull(t) ? ' is-full' : ''}`}
-                        aria-haspopup="dialog"
-                        aria-label={`${t.name}${t.title ? `، ${t.title}` : ''}${isFull(t) ? ` — ${unavailableLabel(t)}` : ''}`}
-                        onClick={() => window.dispatchEvent(new CustomEvent(OPEN_TEACHER_EVENT, { detail: t.slug }))}
-                      >
-                        <span className="ip-mini-img">
-                          <GlowImage as="span" variant="waves" frameClassName="ip-card-glow">
-                            {restingImage(t) ? <TeacherPhoto teacher={t} loading="lazy" /> : <FiUser />}
-                          </GlowImage>
-                          {isFull(t) && <span className="ip-card-full" aria-hidden="true">{t.seats.full ? 'تکمیل' : 'ثبت‌نام بسته'}</span>}
-                        </span>
-                        <span className="ip-mini-name">{t.name}</span>
-                        {t.title && <span className="ip-mini-title">{t.title}</span>}
-                      </button>
-                    </li>
+                    <li key={t.slug}><TeacherMini person={t} course={course} /></li>
                   ))}
                 </ul>
               </div>

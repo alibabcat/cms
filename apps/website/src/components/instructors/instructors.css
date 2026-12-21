@@ -517,6 +517,12 @@
   .tc-shine { display: none; }
 }
 
+/* A mentor's card (a link to their profile, never a choice), with its role above the photo. */
+.ip-mini.is-mentor { text-decoration: none; border-color: color-mix(in srgb, var(--gold) 45%, var(--border)); }
+.ip-mini-role { position: absolute; top: 16px; inset-inline-end: 16px; z-index: 2; display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 900; background: rgba(0, 0, 0, .6); color: var(--gold);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); }
+
 /* The same small cards in the course's «مدرسین دوره» side card: three to a row. */
 .ip-minis.is-aside { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: 12px; }
 .ip-minis.is-aside .ip-mini { padding: 6px 6px 10px; border-radius: 14px; gap: 2px; }
