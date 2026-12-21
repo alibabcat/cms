@@ -61,6 +61,9 @@ services:
       # questionnaire may send its visitor back to (/questionnaire?returnTo=),
       # see apps/website/src/lib/webinar-return.js. Read at runtime.
       WEBINAR_RETURN_ORIGINS: ${WEBINAR_RETURN_ORIGINS:-}
+      # true: a demo site. The ERP also lists the products marked «فقط در سایت
+      # دمو» to it (lib/courses.js); the api reads it from .env. Read at runtime.
+      DEMO_MODE: ${DEMO_MODE:-}
     volumes:
       # Next data cache with the last course list the ERP answered, so a
       # redeploy while the ERP is down still has it.

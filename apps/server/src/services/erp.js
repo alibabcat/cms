@@ -17,6 +17,9 @@ const ERP_API_URL = (process.env.ERP_API_URL || 'http://localhost:4600/api').rep
 const ERP_WEBSITE_PAYMENT_TOKEN = process.env.ERP_WEBSITE_PAYMENT_TOKEN || ''
 const PANEL_API_URL = (process.env.PANEL_API_URL || '').replace(/\/+$/, '')
 const PANEL_SERVICE_TOKEN = process.env.PANEL_SERVICE_TOKEN || ''
+// DEMO_MODE=true: a demo site, which the ERP also lists the demo-only products to
+// (the website's lib/courses.js reads the same variable).
+const DEMO_MODE = process.env.DEMO_MODE === 'true'
 
 /** An answer from a dependency that the buyer should see, with its status. */
 class UpstreamError extends Error {
@@ -53,7 +56,7 @@ let lastCourses = null
 
 async function courseList() {
   try {
-    lastCourses = await json(`${ERP_API_URL}/public/courses`, {}, 'ERP')
+    lastCourses = await json(`${ERP_API_URL}/public/courses${DEMO_MODE ? '?demo=1' : ''}`, {}, 'ERP')
     return lastCourses
   } catch (e) {
     // Only an ERP that is down or failing (json() gives those 502/503); what it refuses on purpose is passed on.

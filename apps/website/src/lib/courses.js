@@ -13,25 +13,34 @@ import { unstable_cache } from 'next/cache'
  */
 const ERP_API_URL = (process.env.ERP_API_URL || 'http://localhost:4600/api').replace(/\/+$/, '')
 
+/**
+ * DEMO_MODE=true: this site is a demo, and the ERP also lists to it the products
+ * marked «فقط در سایت دمو» (websiteContent.demo), which no other site sees. The
+ * server (services/erp.js) reads the same variable, so checkout finds them too.
+ * Read at runtime.
+ */
+export const DEMO_MODE = process.env.DEMO_MODE === 'true'
+
 /** Tag of the cached ERP list; POST /revalidate (app/revalidate/route.js) drops it. */
 export const ERP_COURSES_TAG = 'erp-courses'
 
-async function loadErpCourses(url) {
-  const res = await fetch(`${url}/public/courses`, { cache: 'no-store', signal: AbortSignal.timeout(8000) })
+async function loadErpCourses(url, demo) {
+  const res = await fetch(`${url}/public/courses${demo ? '?demo=1' : ''}`, { cache: 'no-store', signal: AbortSignal.timeout(8000) })
   if (!res.ok) throw new Error(`ERP answered ${res.status}`)
   const data = (await res.json())?.data
   if (!Array.isArray(data)) throw new Error('ERP answered without a course list')
   return data
 }
 
-// Next's data cache: refreshed every minute, or at once by POST /revalidate. A failed
+// Next's data cache, keyed by the arguments too, so switching DEMO_MODE never serves
+// the other mode's list: refreshed every minute, or at once by POST /revalidate. A failed
 // refresh is not cached, so while the ERP is down the last list it answered stays.
 const cachedErpCourses = unstable_cache(loadErpCourses, [ERP_COURSES_TAG], { revalidate: 60, tags: [ERP_COURSES_TAG] })
 
 /** The ERP's list; none when the ERP has never answered since the cache was empty. */
 export async function fetchErpCourses({ url = ERP_API_URL } = {}) {
   try {
-    return await cachedErpCourses(url)
+    return await cachedErpCourses(url, DEMO_MODE)
   } catch (err) {
     // No courses rather than an error page; the next visit asks the ERP again.
     console.error(`[courses] ERP unavailable (${err.message}) and nothing cached; listing no courses`)
