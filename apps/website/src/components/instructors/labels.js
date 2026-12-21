@@ -77,3 +77,10 @@ export function parsePickerSettings(raw, { keepIncomplete = false } = {}) {
   out.faqs = keepIncomplete ? faqs : faqs.filter((f) => f.q && f.a)
   return out
 }
+
+/** «برای دوره …» under a choose button, so it is clear which course the choice is for. */
+export function forCourseLabel(course) {
+  const title = String(course?.title || '').trim()
+  if (!title) return ''
+  return /^دوره[\s‌]/.test(title) ? `برای ${title}` : `برای دوره ${title}`
+}

@@ -1,27 +1,41 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { cardImage } from '@/components/instructors/labels.js'
+import { useEffect, useState } from 'react'
+import { restingImage } from './restingImage.js'
+
+export { restingImage }
 
 /**
- * A teacher's photo that comes alive: the normal photo at rest; the first hover (or `play`)
- * plays the transition animation once, and it stops on its own last frame and stays there.
- * Leaving changes nothing: the animation is neither cut short nor played back. No
- * crossfade either way: the animation replaces the photo at once, as soon as it has loaded.
- * Set in the ERP (تصویر عادی، GIF / WebP متحرک گذار). Without an animation, or for visitors
- * who turned motion off (prefers-reduced-motion), the hover shows the pose photo instead,
- * when there is one, and that stays too.
+ * A teacher's picture is their animation only (set in the ERP: GIF / WebP متحرک گذار), never
+ * a photo. At rest it shows the animation's own first frame, still; the first hover (or
+ * `play`) plays it once, and it stops on its own last frame and stays there. Leaving
+ * changes nothing. For visitors who turned motion off (prefers-reduced-motion) the first
+ * frame stays. A teacher without an animation shows nothing; callers show their icon.
  *
- * The animation (an animated GIF or WebP) is fetched once per page and made to play once
- * and hold its last frame (playOnce), from a fresh object URL, which is what makes a
- * browser start it from its first frame. The images are stacked in one grid cell (.tp in
- * instructors.css), so the containers' own `img` styling applies to each of them unchanged.
+ * The animation is fetched once per page. Its first frame is drawn from the same bytes
+ * (createImageBitmap), and the moving one is made to play once and hold its last frame
+ * (playOnce), from a fresh object URL, which is what makes a browser start it from its
+ * first frame. Both are stacked in one grid cell (.tp in instructors.css), so the
+ * containers' own `img` styling applies to each of them unchanged.
  */
 
-const animations = new Map() // url -> Promise<{ blob, ms }>
+const animations = new Map() // url -> Promise<{ blob, still, ms }>
 
-/** The crossfade's length; .tp-in / .tp-out in instructors.css use the same. */
-export const FADE_MS = 280
+/** The animation's first frame as a still image's object URL; '' when the browser cannot draw it. */
+async function firstFrame(blob) {
+  try {
+    const frame = await createImageBitmap(blob)
+    const canvas = document.createElement('canvas')
+    canvas.width = frame.width
+    canvas.height = frame.height
+    canvas.getContext('2d').drawImage(frame, 0, 0)
+    frame.close?.()
+    const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+    return png ? URL.createObjectURL(png) : ''
+  } catch {
+    return ''
+  }
+}
 
 const isWebp = (bytes) => bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WEBP'
 const ascii = (bytes, at, n) => String.fromCharCode(...bytes.subarray(at, at + n))
@@ -40,7 +54,8 @@ function loadAnimation(url) {
       })
       .then((buf) => {
         const bytes = new Uint8Array(buf)
-        return { blob: new Blob([playOnce(bytes)], { type: isWebp(bytes) ? 'image/webp' : 'image/gif' }), ms: animationDuration(bytes) }
+        const type = isWebp(bytes) ? 'image/webp' : 'image/gif'
+        return firstFrame(new Blob([bytes], { type })).then((still) => ({ blob: new Blob([playOnce(bytes)], { type }), still, ms: animationDuration(bytes) }))
       })
       .catch((e) => {
         animations.delete(url)
@@ -117,93 +132,52 @@ export function gifDuration(bytes) {
   return frames ? hundredths * 10 : 0
 }
 
-/** The photo shown at rest: the normal photo when the teacher has a pose to move to, else the card image. */
-export const restingImage = (t) => (t?.poseUrl ? t.portraitUrl || cardImage(t) : cardImage(t || {}))
 
-export default function TeacherPhoto({ teacher, image, alt = '', loading, play = false }) {
-  const normal = image || restingImage(teacher)
-  const pose = teacher?.poseUrl || ''
-  const gif = teacher?.transitionGifUrl || ''
+export default function TeacherPhoto({ teacher, alt = '', loading, play = false }) {
+  const gif = restingImage(teacher)
+  const [still, setStill] = useState('')
+  const [moving, setMoving] = useState('')
+  const [movingShown, setMovingShown] = useState(false)
   // Set on the first hover (or `play`) and never cleared: leaving changes nothing.
   const [started, setStarted] = useState(false)
   useEffect(() => { if (play) setStarted(true) }, [play])
-  // What to show, and whether to crossfade to it (false: a cut).
-  const [want, setWant] = useState({ src: normal, fade: true })
-  const src = want.src
-  const show = (next, fade = true) => setWant((w) => (w.src === next && w.fade === fade ? w : { src: next, fade }))
 
+  // The first frame, at rest.
   useEffect(() => {
-    if (!started) {
-      show(normal)
-      return
-    }
-    const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (!gif || still) {
-      if (pose) show(pose, false)
-      return
-    }
+    setStill('')
+    setMoving('')
+    setMovingShown(false)
+    if (!gif) return
     let cancelled = false
-    // The animation, made to play once: it stops on its last frame, which stays.
-    loadAnimation(gif)
-      .then(({ blob }) => { if (!cancelled) show(URL.createObjectURL(blob), false) })
-      .catch(() => { if (!cancelled && pose) show(pose, false) })
+    loadAnimation(gif).then(({ still: url }) => { if (!cancelled) setStill(url) }).catch(() => {})
     return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- show is a stable setter wrapper
-  }, [started, normal, pose, gif])
+  }, [gif])
 
-  // The stacked images: the last ready one is shown; one still loading waits unseen on top.
-  const [layers, setLayers] = useState(() => [{ key: 0, src: normal, ready: true }])
-  const nextKey = useRef(1)
-
+  // Once started: the animation, once, from its first frame; it holds its last.
   useEffect(() => {
-    if (!want.src) return
-    setLayers((ls) => {
-      if (ls[ls.length - 1]?.src === want.src) return ls
-      // At most two layers under the new one, never dropping the one on screen.
-      let shownAt = 0
-      ls.forEach((l, i) => { if (l.ready) shownAt = i })
-      return [...ls.slice(Math.min(shownAt, Math.max(0, ls.length - 2))), { key: nextKey.current++, src: want.src, fade: want.fade, ready: false }]
-    })
-  }, [want])
+    if (!started || !gif) return
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    let cancelled = false
+    loadAnimation(gif).then(({ blob }) => { if (!cancelled) setMoving(URL.createObjectURL(blob)) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [started, gif])
 
-  /** Drops every layer under `key`, once it has faded in. */
-  const settle = (key) => setLayers((ls) => {
-    const i = ls.findIndex((l) => l.key === key)
-    return i > 0 ? ls.slice(i) : ls
-  })
-  const ready = (key) => {
-    setLayers((ls) => {
-      const i = ls.findIndex((l) => l.key === key && !l.ready)
-      if (i < 0) return ls
-      const done = ls.map((l) => (l.key === key ? { ...l, ready: true } : l))
-      return ls[i].fade ? done : done.slice(i) // a cut: the layers under it go at once
-    })
-    setTimeout(() => settle(key), FADE_MS + 200) // in case animationend never comes (animations off)
-  }
-
-  if (!src) return null
-  let shown = -1
-  layers.forEach((l, i) => { if (l.ready) shown = i })
+  if (!gif) return null
+  const shown = () => setMovingShown(true)
   return (
     <span className="tp" onPointerEnter={() => setStarted(true)}>
-      {layers.map((l, i) => {
-        const cls = !l.ready ? 'tp-wait' : i < shown ? 'tp-out' : i > 0 && l.fade ? 'tp-in' : undefined
-        return (
-          // eslint-disable-next-line @next/next/no-img-element -- ERP images through /erp-media, and a blob: URL for the animation
-          <img
-            key={l.key}
-            src={l.src}
-            alt={i === shown ? alt : ''}
-            aria-hidden={i === shown ? undefined : true}
-            loading={loading}
-            className={cls}
-            ref={l.ready ? undefined : (el) => { if (el?.complete && el.naturalWidth) ready(l.key) }}
-            onLoad={l.ready ? undefined : () => ready(l.key)}
-            onError={l.ready ? undefined : () => ready(l.key)}
-            onAnimationEnd={cls === 'tp-in' ? () => settle(l.key) : undefined}
-          />
-        )
-      })}
+      {/* eslint-disable-next-line @next/next/no-img-element -- blob: URLs drawn from the ERP animation */}
+      {still && <img src={still} alt={movingShown ? '' : alt} aria-hidden={movingShown || undefined} loading={loading} className={movingShown ? 'tp-wait' : undefined} />}
+      {moving && (
+        // eslint-disable-next-line @next/next/no-img-element -- blob: URL of the play-once animation
+        <img
+          src={moving}
+          alt={movingShown ? alt : ''}
+          className={movingShown ? undefined : 'tp-wait'}
+          ref={(el) => { if (el?.complete && el.naturalWidth) shown() }}
+          onLoad={shown}
+        />
+      )}
     </span>
   )
 }

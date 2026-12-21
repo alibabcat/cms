@@ -28,7 +28,6 @@ export default async function TestTeachersPage() {
     getSettings().catch(() => ({})),
   ])
   const teachers = instructors.filter((i) => i.type === 'TEACHER')
-  const mentors = instructors.filter((i) => i.type === 'MENTOR')
 
   if (!teachers.length) {
     return (
@@ -39,12 +38,16 @@ export default async function TestTeachersPage() {
     )
   }
 
+  // The picker is a carousel modal now: a link to #instructors opens it.
   return (
-    <InstructorPicker
-      course={DEMO_COURSE}
-      teachers={teachers}
-      mentors={mentors}
-      settings={parsePickerSettings(settings?.instructorPicker)}
-    />
+    <div className="container" style={{ padding: '80px 0', textAlign: 'center' }}>
+      <h1>مدرسین (آزمایشی)</h1>
+      <a href="#instructors" className="btn btn-gold btn-matte" style={{ marginTop: 18 }}>مدرس خودت رو انتخاب کن</a>
+      <InstructorPicker
+        course={DEMO_COURSE}
+        teachers={teachers}
+        settings={parsePickerSettings(settings?.instructorPicker)}
+      />
+    </div>
   )
 }

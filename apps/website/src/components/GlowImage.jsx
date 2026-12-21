@@ -18,7 +18,7 @@ export const GLOW_VARIANTS = ['aurora', 'liquid', 'pulse', 'rays', 'waves', 'orb
  * - frameClassName / frameStyle: for the frame; every other prop goes to <img>.
  * - as: the frame's element, 'div' by default; 'span' inside a button or link.
  * - children: shown on the backdrop instead of the <img>, for a picture that is its own
- *   component (the teacher photo with its pose animation, instructors/TeacherPhoto.jsx).
+ *   component (the teacher's animation, instructors/TeacherPhoto.jsx).
  */
 export default function GlowImage({
   as: Frame = 'div',

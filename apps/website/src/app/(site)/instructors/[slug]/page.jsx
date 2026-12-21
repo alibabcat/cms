@@ -32,8 +32,9 @@ import AddToCompareButton from '@/components/instructors/AddToCompareButton.jsx'
 import ConsultRequestForm from '@/components/instructors/ConsultRequestForm.jsx'
 import ProfileTracker from '@/components/instructors/ProfileTracker.jsx'
 import SeatMeter from '@/components/instructors/SeatMeter.jsx'
-import { CLASS_MODE_LABEL, cardImage, formatDuration } from '@/components/instructors/labels.js'
+import { CLASS_MODE_LABEL, formatDuration } from '@/components/instructors/labels.js'
 import TeacherPhoto from '@/components/instructors/TeacherPhoto.jsx'
+import { restingImage } from '@/components/instructors/restingImage.js'
 import GlowImage from '@/components/GlowImage.jsx'
 import '@/components/instructors/instructors.css'
 
@@ -106,11 +107,10 @@ function Paragraphs({ text }) {
 
 /** Another instructor of the course, as a small linked card. */
 function PersonCard({ person, label }) {
-  const img = cardImage(person)
   return (
     <Link href={`/instructors/${person.slug}`} className="pf-person">
       <span className="pf-person-img">
-        <GlowImage as="span" variant="waves" frameClassName="ip-card-glow">{img ? <img src={img} alt="" loading="lazy" /> : <FiUser />}</GlowImage>
+        <GlowImage as="span" variant="waves" frameClassName="ip-card-glow">{restingImage(person) ? <TeacherPhoto teacher={person} loading="lazy" /> : <FiUser />}</GlowImage>
       </span>
       <span className="pf-person-body">
         {label && <small>{label}</small>}
@@ -136,7 +136,6 @@ export default async function InstructorPage({ params, searchParams }) {
   const lineup = course ? await getCourseInstructors(course.id).catch(() => ({ mentors: [], teachers: [] })) : { mentors: [], teachers: [] }
   const mentors = lineup.mentors.filter((m) => m.slug !== instructor.slug)
   const teachers = lineup.teachers.filter((t) => t.slug !== instructor.slug)
-  const portrait = instructor.portraitUrl || cardImage(instructor)
   const mode = CLASS_MODE_LABEL[instructor.classMode]
   const hasCredentials = instructor.education?.length > 0 || instructor.achievements?.length > 0
   const reviews = instructor.reviews || []
@@ -186,14 +185,14 @@ export default async function InstructorPage({ params, searchParams }) {
       <header className={`pf-hero${isTeacher ? '' : ' is-mentor'}`}>
         <div className="container">
           {course && (
-            <Link href={`/courses/${course.slug}#instructors`} className="pf-back">
+            <Link href={`/courses/${course.slug}#instructors:${instructor.slug}`} className="pf-back">
               <FiArrowRight /> {isTeacher ? 'بازگشت به انتخاب مدرس' : course.title}
             </Link>
           )}
           <div className="pf-hero-grid">
             <div className="pf-portrait">
               <div className="pf-portrait-frame">
-                {portrait ? <TeacherPhoto teacher={instructor} image={portrait} alt={`تصویر ${instructor.name}`} /> : <span className="pf-portrait-empty"><FiUser /></span>}
+                {restingImage(instructor) ? <TeacherPhoto teacher={instructor} alt={`تصویر ${instructor.name}`} /> : <span className="pf-portrait-empty"><FiUser /></span>}
               </div>
               <span className="pf-portrait-tag">{isTeacher ? <><FiAward /> مدرس منتخب</> : <><FiShield /> ناظر آموزشی</>}</span>
             </div>
@@ -214,7 +213,7 @@ export default async function InstructorPage({ params, searchParams }) {
                   <ChooseInstructorButton course={course} instructor={instructor} label="انتخاب این مدرس" />
                 ) : (
                   course && (
-                    <Link href={`/courses/${course.slug}#instructors`} className="btn btn-gold btn-matte">
+                    <Link href={`/courses/${course.slug}#instructors:${instructor.slug}`} className="btn btn-gold btn-matte">
                       انتخاب مدرس دوره <FiArrowLeft />
                     </Link>
                   )
@@ -423,10 +422,10 @@ export default async function InstructorPage({ params, searchParams }) {
             {isTeacher ? (
               <>
                 <ChooseInstructorButton course={course} instructor={instructor} />
-                <Link href={`/courses/${course.slug}#instructors`} className="btn btn-outline">مقایسه با مدرسین دیگر</Link>
+                <Link href={`/courses/${course.slug}#instructors:${instructor.slug}`} className="btn btn-outline">مقایسه با مدرسین دیگر</Link>
               </>
             ) : (
-              <Link href={`/courses/${course.slug}#instructors`} className="btn btn-gold btn-matte">انتخاب مدرس دوره <FiArrowLeft /></Link>
+              <Link href={`/courses/${course.slug}#instructors:${instructor.slug}`} className="btn btn-gold btn-matte">انتخاب مدرس دوره <FiArrowLeft /></Link>
             )}
           </div>
         </div>

@@ -1,19 +1,24 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { FiUser, FiCheck, FiColumns, FiHeart, FiX, FiCalendar, FiMapPin, FiArrowLeft, FiAward, FiVolume2, FiVolumeX, FiZap, FiZapOff, FiInfo, FiArrowUp } from 'react-icons/fi'
-import { CLASS_MODE_LABEL, cardImage, saveChoice, COMPARE_MAX, compareKey as compareKeyOf, PICKER_DEFAULTS } from '@/components/instructors/labels.js'
-import InstructorCompare from '@/components/instructors/InstructorCompare.jsx'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, useReducedMotion } from 'motion/react'
+import { saveChoice, COMPARE_MAX, compareKey as compareKeyOf, PICKER_DEFAULTS } from '@/components/instructors/labels.js'
 import ChoiceConfirm from '@/components/instructors/ChoiceConfirm.jsx'
-import SeatMeter, { isFull, unavailableLabel } from '@/components/instructors/SeatMeter.jsx'
-import TeacherPhoto, { restingImage } from '@/components/instructors/TeacherPhoto.jsx'
-import GlowImage from '@/components/GlowImage.jsx'
+import { isFull } from '@/components/instructors/SeatMeter.jsx'
+import TeacherCarousel from '@/components/instructors/TeacherCarousel.jsx'
 import { track, trackOnce } from '@/lib/track.js'
 import '@/components/instructors/instructors.css'
 
 const SIMPLE_KEY = 'kiawosch.pickerSimple'
+
+/** Fired with a teacher's slug to open the carousel at them. */
+export const OPEN_TEACHER_EVENT = 'kiawosch:open-teacher'
+
+/**
+ * The link address that opens the carousel: `#instructors` (the «انتخاب مدرس» buttons),
+ * or `#instructors:<slug>` to open it at that teacher (the links back from a profile).
+ */
+const HASH = '#instructors'
 
 /**
  * A short, quiet click for a card change, made in the browser (no audio file to load).
@@ -54,21 +59,22 @@ function writeJson(storage, key, value) {
 }
 
 /**
- * «الان وقتشه | n نگاه، یک متد»: the course page's choose-your-teacher section.
+ * «الان وقتشه»: choosing the course's teacher, in the carousel modal (TeacherCarousel).
+ * The page has no section of its own for it: the carousel opens from the «مدرسین دوره»
+ * cards (OPEN_TEACHER_EVENT, at that teacher) and from any link to `#instructors` (the
+ * «انتخاب مدرس» buttons, and the links back from a teacher's profile), at the teacher
+ * looked at last.
  *
- * Touching a card only changes the preview. «انتخاب این مدرس» shows the choice card
- * («در انتظار تکمیل ثبت‌نام») and then hands over to the course's existing
- * registration: nothing here books a seat. Each teacher's class capacity is the ERP's
- * (`seats`); a full class stays browsable but cannot be chosen (GM-16, CM-06), and the
- * ERP takes the seat only once the deposit is confirmed.
- * The supervising mentor is shown apart and is never a choice.
+ * «انتخاب این مدرس» shows the choice card («در انتظار تکمیل ثبت‌نام») and then hands
+ * over to the course's existing registration: nothing here books a seat. A full class
+ * stays browsable but cannot be chosen (GM-16, CM-06); the ERP takes the seat only once
+ * the deposit is confirmed.
  *
- * `settings` come from /admin/settings (AD-11): the texts, whether there are effects at
- * all, the selected teacher's entry clip, whether a sound toggle is offered, and the
- * FAQ shown under the picker. A visitor can also switch to the simple mode themselves,
- * and the system's reduced-motion setting always wins (GM-17).
+ * `settings` come from /admin/settings (AD-11): whether there are effects at all, the
+ * entry clips and whether a sound toggle is offered. A visitor can switch to the simple
+ * mode themselves, and the system's reduced-motion setting always wins (GM-17).
  */
-export default function InstructorPicker({ course, teachers, mentors = [], settings = PICKER_DEFAULTS }) {
+export default function InstructorPicker({ course, teachers, settings = PICKER_DEFAULTS }) {
   const reduce = useReducedMotion()
   const lastKey = `kiawosch.lastInstructor:${course.id}`
   const seenKey = `kiawosch.seenInstructors:${course.id}`
@@ -76,23 +82,19 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
   const favKey = 'kiawosch.favoriteInstructors'
 
   const [active, setActive] = useState(0)
+  const [open, setOpen] = useState(false)
   const [seen, setSeen] = useState([])
   const [compare, setCompare] = useState([])
   const [favorites, setFavorites] = useState([])
   const [notice, setNotice] = useState('')
-  const [showCompare, setShowCompare] = useState(false)
-  const [showFavorites, setShowFavorites] = useState(false)
   const [chosen, setChosen] = useState(null)
   const [simpleByUser, setSimpleByUser] = useState(false)
   // Sound starts off on every visit; the visitor turns it on (GM-06, UX-11).
   const [soundOn, setSoundOn] = useState(false)
-  const [clipDone, setClipDone] = useState({})
-  const cardRefs = useRef([])
-  const sectionRef = useRef(null)
   const courseId = String(course.id)
 
-  // Restored after hydration (storage is browser-only): the last teacher looked at,
-  // so coming back from a profile lands on the same card.
+  // Restored after hydration (storage is browser-only): the last teacher looked at, so
+  // the carousel opens where the visitor left it.
   useEffect(() => {
     const last = sessionStorage.getItem(lastKey)
     const idx = teachers.findIndex((t) => t.slug === last)
@@ -104,24 +106,11 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
     setSimpleByUser(readJson(localStorage, SIMPLE_KEY, false) === true)
   }, [lastKey, seenKey, compareKey, teachers])
 
-  // «ورود به بخش انتخاب» (BI-02): once, when the section is half in view.
-  useEffect(() => {
-    const el = sectionRef.current
-    if (!el || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        trackOnce(`picker:${courseId}`, 'picker_view', { courseId })
-        io.disconnect()
-      }
-    }, { threshold: 0.35 })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [courseId])
-
   const teacher = teachers[active]
 
+  // A teacher counts as seen once they are the middle card of the open carousel.
   useEffect(() => {
-    if (!teacher) return
+    if (!teacher || !open) return
     sessionStorage.setItem(lastKey, teacher.slug)
     setSeen((prev) => {
       if (prev.includes(teacher.slug)) return prev
@@ -129,28 +118,54 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
       writeJson(sessionStorage, seenKey, next)
       return next
     })
-  }, [teacher, lastKey, seenKey])
+  }, [teacher, open, lastKey, seenKey])
 
-  const closeChoice = useCallback(() => setChosen(null), [])
-
-  const select = useCallback((idx, focus = false) => {
+  const select = useCallback((idx) => {
     const n = teachers.length
     const i = ((idx % n) + n) % n
     setActive(i)
     setNotice('')
-    if (focus) cardRefs.current[i]?.focus()
     track('card_select', { courseId, instructor: teachers[i]?.slug })
     if (soundOn) playTick()
   }, [teachers, courseId, soundOn])
 
-  // RTL: the strip runs right to left, so ← moves to the next card.
-  function onKeyDown(e) {
-    const keys = { ArrowLeft: active + 1, ArrowRight: active - 1, Home: 0, End: teachers.length - 1 }
-    if (e.key in keys) {
-      e.preventDefault()
-      select(keys[e.key], true)
+  const show = useCallback(() => {
+    setOpen(true)
+    // «ورود به بخش انتخاب» (BI-02), once per course and visit.
+    trackOnce(`picker:${courseId}`, 'picker_view', { courseId })
+  }, [courseId])
+
+  // Closing also takes `#instructors` off the address, so the same link opens it again.
+  const closeCarousel = useCallback(() => {
+    setOpen(false)
+    if (window.location.hash.startsWith(HASH)) history.replaceState(null, '', window.location.pathname + window.location.search)
+  }, [])
+
+  // A «مدرسین دوره» card: the carousel at that teacher.
+  useEffect(() => {
+    const onOpen = (e) => {
+      const i = teachers.findIndex((t) => t.slug === e.detail)
+      if (i < 0) return
+      select(i)
+      show()
     }
-  }
+    window.addEventListener(OPEN_TEACHER_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_TEACHER_EVENT, onOpen)
+  }, [teachers, select, show])
+
+  // `#instructors`: on arrival (a link from a profile) and from the page's own buttons.
+  useEffect(() => {
+    const onHash = () => {
+      const hash = decodeURIComponent(window.location.hash)
+      if (hash !== HASH && !hash.startsWith(`${HASH}:`)) return
+      const i = teachers.findIndex((t) => t.slug === hash.slice(HASH.length + 1))
+      if (i >= 0) select(i)
+      show()
+    }
+    onHash()
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [show, select, teachers])
 
   function toggleCompare(slug) {
     setNotice('')
@@ -165,7 +180,6 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
     }
     setCompare(next)
     writeJson(localStorage, compareKey, next)
-    if (next.length < 2) setShowCompare(false)
   }
 
   function toggleFavorite(slug) {
@@ -180,6 +194,7 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
     if (isFull(t)) return
     saveChoice({ courseId, courseTitle: course.title, slug: t.slug, name: t.name })
     track('instructor_choose', { courseId, instructor: t.slug })
+    closeCarousel()
     setChosen(t)
   }
 
@@ -190,265 +205,40 @@ export default function InstructorPicker({ course, teachers, mentors = [], setti
   }
 
   const compared = useMemo(() => compare.map((s) => teachers.find((t) => t.slug === s)).filter(Boolean), [compare, teachers])
-  const favored = useMemo(() => teachers.filter((t) => favorites.includes(t.slug)), [favorites, teachers])
 
   if (!teacher) return null
   // Simple mode: no movement and no clips, for the admin's setting, the visitor's choice
   // or the system's reduced-motion preference.
   const still = reduce || simpleByUser || !settings.effects
-  const clip = !still && settings.entryClips && teacher.entryClipUrl && !clipDone[teacher.slug] ? teacher.entryClipUrl : ''
-  const anim = still
-    ? { initial: false, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
-    : { initial: { opacity: 0, scale: 0.97, y: 12 }, animate: { opacity: 1, scale: 1, y: 0 }, exit: { opacity: 0, scale: 1.02 }, transition: { duration: 0.38, ease: [0.16, 1, 0.3, 1] } }
 
   return (
-    <section id="instructors" ref={sectionRef} className="ip-section" aria-labelledby="ip-title">
-      <div className="container">
-        {mentors.length > 0 && (
-          <div className="ip-mentors">
-            {mentors.map((m) => (
-              <Link key={m.id} href={`/instructors/${m.slug}`} className="ip-mentor">
-                <span className="ip-mentor-img">
-                  {cardImage(m) ? <img src={cardImage(m)} alt={m.name} loading="lazy" /> : <FiUser />}
-                </span>
-                <span>
-                  <small><FiAward /> مدرس ناظر دوره</small>
-                  <strong>{m.name}</strong>
-                  {m.title && <em>{m.title}</em>}
-                </span>
-              </Link>
-            ))}
-          </div>
-        )}
-
-        <header className="ip-head">
-          {settings.eyebrow && <span className="ip-eyebrow">{settings.eyebrow}</span>}
-          <h2 id="ip-title" className="ip-title">{settings.title || `${fa(teachers.length)} نگاه، یک متد`}</h2>
-          {settings.subtitle && <p className="ip-sub">{settings.subtitle}</p>}
-        </header>
-
-        <div className="ip-stage">
-          <div className="ip-portrait">
-            {/* The «waves» glow behind the teacher; a transparent pose or cutout stands on it. */}
-            <GlowImage variant="waves" frameClassName="ip-glow">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div key={teacher.slug} className="ip-portrait-inner" {...anim}>
-                {restingImage(teacher) ? (
-                  // The chosen teacher moves into their pose (the ERP's transition GIF), once.
-                  <TeacherPhoto teacher={teacher} alt={`تصویر ${teacher.name}`} play />
-                ) : (
-                  <span className="ip-portrait-empty"><FiUser /></span>
-                )}
-              </motion.div>
-            </AnimatePresence>
-            </GlowImage>
-            {/* The selected teacher's entry clip only (GM-05): silent, once, then the portrait. */}
-            {clip && (
-              <video
-                key={clip}
-                className="ip-clip"
-                src={clip}
-                muted
-                playsInline
-                autoPlay
-                preload="auto"
-                aria-hidden="true"
-                data-tracked=""
-                onEnded={() => setClipDone((d) => ({ ...d, [teacher.slug]: true }))}
-                onError={() => setClipDone((d) => ({ ...d, [teacher.slug]: true }))}
-              />
-            )}
-          </div>
-
-          <div className="ip-info" aria-live="polite">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div key={teacher.slug} {...anim}>
-                <h3 className="ip-name">{teacher.name}</h3>
-                {teacher.title && <p className="ip-role">{teacher.title}</p>}
-                {teacher.summary && <p className="ip-summary">{teacher.summary}</p>}
-                {(teacher.styleTraits || []).length > 0 && (
-                  <ul className="ip-traits">
-                    {teacher.styleTraits.slice(0, 4).map((t) => <li key={t}>{t}</li>)}
-                  </ul>
-                )}
-                <div className="ip-meta">
-                  {teacher.scheduleText && <span><FiCalendar /> {teacher.scheduleText}</span>}
-                  {CLASS_MODE_LABEL[teacher.classMode] && <span><FiMapPin /> {CLASS_MODE_LABEL[teacher.classMode]}</span>}
-                </div>
-                <SeatMeter seats={teacher.seats} />
-              </motion.div>
-            </AnimatePresence>
-
-            <div className="ip-actions">
-              <Link href={`/instructors/${teacher.slug}?course=${encodeURIComponent(course.slug)}`} className="btn btn-outline">
-                مشاهده پروفایل و ویدئو <FiArrowLeft />
-              </Link>
-              {course.soldOut ? (
-                <button type="button" className="btn btn-gold btn-matte" disabled>{course.closedLabel}</button>
-              ) : isFull(teacher) ? (
-                <button type="button" className="btn btn-gold btn-matte" disabled>{unavailableLabel(teacher)}</button>
-              ) : (
-                <button type="button" className="btn btn-gold btn-matte" onClick={() => choose(teacher)}>
-                  <FiCheck /> انتخاب این مدرس
-                </button>
-              )}
-            </div>
-            <div className="ip-actions-sub">
-              <button
-                type="button"
-                className={`ip-icon-btn${compare.includes(teacher.slug) ? ' is-on' : ''}`}
-                aria-pressed={compare.includes(teacher.slug)}
-                onClick={() => toggleCompare(teacher.slug)}
-              >
-                <FiColumns /> {compare.includes(teacher.slug) ? 'در مقایسه' : 'افزودن به مقایسه'}
-              </button>
-              <button
-                type="button"
-                className={`ip-icon-btn${favorites.includes(teacher.slug) ? ' is-on' : ''}`}
-                aria-pressed={favorites.includes(teacher.slug)}
-                onClick={() => toggleFavorite(teacher.slug)}
-              >
-                <FiHeart /> {favorites.includes(teacher.slug) ? 'در علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'}
-              </button>
-            </div>
-            {notice && <p className="ip-notice" role="status">{notice}</p>}
-          </div>
-        </div>
-
-        <div id="ip-cards" className="ip-strip" role="listbox" aria-label="مدرسین دوره" aria-orientation="horizontal" onKeyDown={onKeyDown}>
-          {teachers.map((t, i) => {
-            const inCompare = compare.includes(t.slug)
-            return (
-              // The card and its compare toggle side by side: a button cannot hold another button.
-              <div key={t.slug} className="ip-card-wrap" role="none">
-                <button
-                  type="button"
-                  className={`ip-card-cmp${inCompare ? ' is-on' : ''}`}
-                  aria-pressed={inCompare}
-                  aria-label={inCompare ? `حذف ${t.name} از مقایسه` : `افزودن ${t.name} به مقایسه`}
-                  title={inCompare ? 'در مقایسه' : 'افزودن به مقایسه'}
-                  tabIndex={i === active ? 0 : -1}
-                  onClick={() => toggleCompare(t.slug)}
-                >
-                  {inCompare ? <FiCheck /> : <FiColumns />}
-                </button>
-                <button
-                  ref={(el) => (cardRefs.current[i] = el)}
-                  type="button"
-                  role="option"
-                  aria-selected={i === active}
-                  tabIndex={i === active ? 0 : -1}
-                  className={`ip-card${i === active ? ' is-active' : ''}${isFull(t) ? ' is-full' : ''}`}
-                  aria-label={isFull(t) ? `${t.name} — ${unavailableLabel(t)}` : undefined}
-                  onClick={() => select(i)}
-                >
-                  {isFull(t) && <span className="ip-card-full" aria-hidden="true">{t.seats.full ? 'تکمیل' : 'ثبت‌نام بسته'}</span>}
-                  <span className="ip-card-img">
-                    <GlowImage as="span" variant="waves" frameClassName="ip-card-glow">
-                      {restingImage(t) ? <TeacherPhoto teacher={t} loading="lazy" /> : <FiUser />}
-                    </GlowImage>
-                  </span>
-                  <span className="ip-card-name">{t.name}</span>
-                  {i === active && <span className="ip-card-state">انتخاب فعلی</span>}
-                  {favorites.includes(t.slug) && <FiHeart className="ip-card-fav" aria-label="علاقه‌مندی" />}
-                </button>
-              </div>
-            )
-          })}
-        </div>
-
-        {/* «علاقه‌مندی‌ها | مقایسه مدرسین» (wireframe 01–02) */}
-        <div className="ip-lists">
-          <button
-            type="button"
-            className={`btn btn-outline${showFavorites ? ' is-on' : ''}`}
-            aria-expanded={showFavorites}
-            aria-controls="ip-favorites"
-            onClick={() => setShowFavorites((v) => !v)}
-          >
-            <FiHeart /> علاقه‌مندی‌ها{favored.length > 0 ? ` (${fa(favored.length)})` : ''}
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline"
-            aria-expanded={showCompare}
-            disabled={compared.length < 2}
-            title={compared.length < 2 ? 'دست‌کم دو مدرس را به مقایسه اضافه کنید' : undefined}
-            onClick={() => setShowCompare((v) => !v)}
-          >
-            <FiColumns /> {showCompare ? 'بستن مقایسه' : 'مقایسه مدرسین'}{compared.length > 0 ? ` (${fa(compared.length)})` : ''}
-          </button>
-        </div>
-
-        {showFavorites && (
-          <div id="ip-favorites" className="ip-favorites">
-            {favored.length === 0 ? (
-              <p className="muted">هنوز مدرسی را به علاقه‌مندی‌ها اضافه نکرده‌اید؛ روی «افزودن به علاقه‌مندی‌ها» بزنید.</p>
-            ) : (
-              favored.map((t) => (
-                <span key={t.slug} className="ip-chip">
-                  <button type="button" className="ip-chip-go" onClick={() => select(teachers.indexOf(t))}>{t.name}</button>
-                  <button type="button" aria-label={`حذف ${t.name} از علاقه‌مندی‌ها`} onClick={() => toggleFavorite(t.slug)}><FiX /></button>
-                </span>
-              ))
-            )}
-          </div>
-        )}
-
-        <div className="ip-foot">
-          <span className="ip-foot-start">
-            <span className="muted">{fa(Math.min(seen.length, teachers.length))} از {fa(teachers.length)} مدرس را دیده‌اید</span>
-            {settings.effects && !reduce && (
-              <button type="button" className="ip-mini-btn" aria-pressed={simpleByUser} onClick={toggleSimple}>
-                {simpleByUser ? <FiZap /> : <FiZapOff />} {simpleByUser ? 'نمایش با افکت' : 'حالت ساده'}
-              </button>
-            )}
-            {settings.sound && (
-              <button type="button" className="ip-mini-btn" aria-pressed={soundOn} onClick={() => setSoundOn((v) => !v)}>
-                {soundOn ? <FiVolume2 /> : <FiVolumeX />} {soundOn ? 'صدا روشن' : 'صدا خاموش'}
-              </button>
-            )}
-          </span>
-          {compared.length > 0 && (
-            <div className="ip-compare-bar">
-              {compared.map((t) => (
-                <span key={t.slug} className="ip-chip">
-                  {t.name}
-                  <button type="button" aria-label={`حذف ${t.name} از مقایسه`} onClick={() => toggleCompare(t.slug)}><FiX /></button>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {showCompare && compared.length >= 2 && (
-          <InstructorCompare
-            teachers={compared}
-            soldOut={course.soldOut}
-            onRemove={toggleCompare}
-            onChoose={(t) => choose(t)}
-            courseSlug={course.slug}
+    <>
+      <AnimatePresence>
+        {open && (
+          <TeacherCarousel
+            course={course}
+            teachers={teachers}
+            active={active}
+            onSelect={select}
+            onClose={closeCarousel}
+            still={still}
+            settings={settings}
+            compare={compare}
+            compared={compared}
+            favorites={favorites}
+            seen={seen}
+            notice={notice}
+            onToggleCompare={toggleCompare}
+            onToggleFavorite={toggleFavorite}
+            onChoose={choose}
+            simpleToggle={settings.effects && !reduce ? { on: simpleByUser, toggle: toggleSimple } : null}
+            soundToggle={settings.sound ? { on: soundOn, toggle: () => setSoundOn((v) => !v) } : null}
           />
         )}
+      </AnimatePresence>
 
-        {/* Questions about choosing a teacher (LP-13), from /admin/settings. */}
-        {settings.faqs?.length > 0 && (
-          <div className="ip-faq">
-            <h3>پرسش‌های متداول انتخاب مدرس</h3>
-            {settings.faqs.map((f, i) => (
-              <details key={i}>
-                <summary>{f.q}</summary>
-                <p>{f.a}</p>
-              </details>
-            ))}
-          </div>
-        )}
-
-        <p className="ip-guide"><FiInfo aria-hidden="true" /> راهنما: یک کارت را انتخاب کنید، جزئیات و پروفایل مدرس را ببینید و انتخاب خود را تأیید کنید.</p>
-        <a href="#course-info" className="ip-back"><FiArrowUp aria-hidden="true" /> بازگشت به اطلاعات دوره</a>
-      </div>
-
-      {chosen && <ChoiceConfirm course={course} teacher={chosen} onClose={closeChoice} />}
-    </section>
+      {/* «بازگشت و انتخاب مدرس دیگر» opens the carousel again. */}
+      {chosen && <ChoiceConfirm course={course} teacher={chosen} onClose={() => setChosen(null)} onBack={() => { setChosen(null); show() }} />}
+    </>
   )
 }

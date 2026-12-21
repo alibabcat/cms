@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { saveChoice } from '@/components/instructors/labels.js'
+import { forCourseLabel, saveChoice } from '@/components/instructors/labels.js'
 import { isFull, unavailableLabel } from '@/components/instructors/SeatMeter.jsx'
 import ChoiceConfirm from '@/components/instructors/ChoiceConfirm.jsx'
 import { track } from '@/lib/track.js'
@@ -30,8 +30,10 @@ export default function ChooseInstructorButton({ course, instructor, label = 'ا
   }
   return (
     <>
-      <button type="button" className="btn btn-gold btn-matte" onClick={choose}>{label}</button>
-      {open && <ChoiceConfirm course={course} teacher={instructor} onClose={close} backHref={`/courses/${course.slug}#instructors`} />}
+      <button type="button" className="btn btn-gold btn-matte" onClick={choose}>
+        <span className="ip-choose-text">{label}<small>{forCourseLabel(course)}</small></span>
+      </button>
+      {open && <ChoiceConfirm course={course} teacher={instructor} onClose={close} backHref={`/courses/${course.slug}#instructors:${instructor.slug}`} />}
     </>
   )
 }

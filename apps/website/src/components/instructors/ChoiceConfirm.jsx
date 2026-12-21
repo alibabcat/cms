@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import { FiCalendar, FiUser, FiX } from 'react-icons/fi'
-import { cardImage } from '@/components/instructors/labels.js'
+import TeacherPhoto, { restingImage } from '@/components/instructors/TeacherPhoto.jsx'
 import SeatMeter from '@/components/instructors/SeatMeter.jsx'
 import '@/components/instructors/instructors.css'
 
@@ -17,9 +17,10 @@ export const registerUrl = (course, teacher) =>
  * deposit is confirmed.
  *
  * `backHref`: where «بازگشت و انتخاب مدرس دیگر» goes (the picker, from a profile).
- * Without it, the button only closes this card, for the picker that is right behind it.
+ * Without it, the button calls `onBack` (the course page reopens its carousel), else only
+ * closes this card.
  */
-export default function ChoiceConfirm({ course, teacher, onClose, backHref }) {
+export default function ChoiceConfirm({ course, teacher, onClose, onBack, backHref }) {
   // Closes on Escape, like any dialog.
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
@@ -27,15 +28,13 @@ export default function ChoiceConfirm({ course, teacher, onClose, backHref }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const image = teacher.poseUrl || cardImage(teacher)
   return (
     <div className="ip-confirm-backdrop" role="dialog" aria-modal="true" aria-labelledby="ip-confirm-title" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="ip-confirm">
         <button type="button" className="ip-confirm-close" aria-label="بستن" onClick={onClose}><FiX /></button>
         <h3 id="ip-confirm-title">مدرس منتخب شما</h3>
         <div className="ip-confirm-card">
-          {/* eslint-disable-next-line @next/next/no-img-element -- ERP images through /erp-media */}
-          <span className="ip-confirm-img">{image ? <img src={image} alt="" /> : <FiUser />}</span>
+          <span className="ip-confirm-img">{restingImage(teacher) ? <TeacherPhoto teacher={teacher} /> : <FiUser />}</span>
           <strong>{teacher.name}</strong>
           <span className="muted">{course.title}</span>
           {teacher.scheduleText && <span className="muted"><FiCalendar /> {teacher.scheduleText}</span>}
@@ -46,7 +45,7 @@ export default function ChoiceConfirm({ course, teacher, onClose, backHref }) {
         <div className="ip-confirm-actions">
           {backHref
             ? <a href={backHref} className="btn btn-outline">بازگشت و انتخاب مدرس دیگر</a>
-            : <button type="button" className="btn btn-outline" onClick={onClose}>بازگشت و انتخاب مدرس دیگر</button>}
+            : <button type="button" className="btn btn-outline" onClick={onBack || onClose}>بازگشت و انتخاب مدرس دیگر</button>}
           <a href={registerUrl(course, teacher)} className="btn btn-gold btn-matte">ادامه فرایند ثبت‌نام</a>
         </div>
         <ol className="ip-steps" aria-label="مراحل بعدی">

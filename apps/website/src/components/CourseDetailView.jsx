@@ -5,9 +5,13 @@ import { trackOnce } from '@/lib/track.js'
 import { toman, depositWords } from '@/lib/api.js'
 import CoursePackage from '@/components/CoursePackage.jsx'
 import ConsultButton from '@/components/ConsultButton.jsx'
-import InstructorPicker from '@/components/instructors/InstructorPicker.jsx'
+import InstructorPicker, { OPEN_TEACHER_EVENT } from '@/components/instructors/InstructorPicker.jsx'
 import VideoPlayer from '@/components/VideoPlayer.jsx'
 import { formatDuration } from '@/components/instructors/labels.js'
+import TeacherPhoto from '@/components/instructors/TeacherPhoto.jsx'
+import { restingImage } from '@/components/instructors/restingImage.js'
+import GlowImage from '@/components/GlowImage.jsx'
+import { isFull, unavailableLabel } from '@/components/instructors/SeatMeter.jsx'
 import '@/components/instructors/instructors.css'
 import Link from 'next/link'
 import {
@@ -18,6 +22,7 @@ import {
   FiCheckCircle,
   FiBookOpen,
   FiShield,
+  FiUser,
   FiUsers,
   FiStar,
   FiCalendar,
@@ -113,9 +118,6 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
           )}
         </div>
       </section>
-
-      {/* «الان وقتشه»: choose your teacher, when the course has teachers in /admin/instructors. */}
-      {teachers.length > 0 && <InstructorPicker course={course} teachers={teachers} mentors={mentors} settings={pickerSettings} />}
 
       {/* 2. Main Responsive Content Grid */}
       <section className="section" style={{ paddingTop: 32 }}>
@@ -269,8 +271,10 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
                   </h3>
                   {mentors.map((m) => (
                     <div key={m.id} style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-                      {(m.cutoutUrl || m.portraitUrl) && (
-                        <img src={m.cutoutUrl || m.portraitUrl} alt={m.name} loading="lazy" style={{ width: 80, height: 100, borderRadius: 16, objectFit: 'cover' }} />
+                      {restingImage(m) && (
+                        <span style={{ display: 'block', width: 80, height: 100, borderRadius: 16, overflow: 'hidden', flex: 'none' }}>
+                          <TeacherPhoto teacher={m} alt={m.name} loading="lazy" />
+                        </span>
                       )}
                       <div style={{ flex: 1, minWidth: 220 }}>
                         <h4 style={{ fontSize: 17, fontWeight: 900, color: 'var(--text)' }}>{m.name}</h4>
@@ -369,7 +373,8 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
 
             </div>
 
-            {/* ASIDE STICKY PURCHASE CARD */}
+            {/* ASIDE: the sticky purchase card, and the course's «مدرسین» under it */}
+            <div className="course-aside">
             <aside className="course-aside-card">
               {/* Course Thumbnail Image */}
               <div
@@ -508,9 +513,42 @@ export default function CourseDetailView({ course, teachers = [], mentors = [], 
               </div>
             </aside>
 
+            {/* The course's teachers as small cards; a card opens the picker's carousel at them. */}
+            {teachers.length > 0 && (
+              <div className="course-aside-card course-teachers">
+                <h3 className="course-section-title"><FiUsers /> مدرسین دوره</h3>
+                <ul className="ip-minis is-aside">
+                  {teachers.map((t) => (
+                    <li key={t.slug}>
+                      <button
+                        type="button"
+                        className={`ip-mini${isFull(t) ? ' is-full' : ''}`}
+                        aria-haspopup="dialog"
+                        aria-label={`${t.name}${t.title ? `، ${t.title}` : ''}${isFull(t) ? ` — ${unavailableLabel(t)}` : ''}`}
+                        onClick={() => window.dispatchEvent(new CustomEvent(OPEN_TEACHER_EVENT, { detail: t.slug }))}
+                      >
+                        <span className="ip-mini-img">
+                          <GlowImage as="span" variant="waves" frameClassName="ip-card-glow">
+                            {restingImage(t) ? <TeacherPhoto teacher={t} loading="lazy" /> : <FiUser />}
+                          </GlowImage>
+                          {isFull(t) && <span className="ip-card-full" aria-hidden="true">{t.seats.full ? 'تکمیل' : 'ثبت‌نام بسته'}</span>}
+                        </span>
+                        <span className="ip-mini-name">{t.name}</span>
+                        {t.title && <span className="ip-mini-title">{t.title}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            </div>
+
           </div>
         </div>
       </section>
+
+      {/* «الان وقتشه»: no section of its own; the carousel opens from the «انتخاب مدرس» buttons and the «مدرسین دوره» cards. */}
+      {teachers.length > 0 && <InstructorPicker course={course} teachers={teachers} settings={pickerSettings} />}
 
       {/* 3. Mobile Floating Sticky Purchase CTA Bar */}
       <div className="mobile-sticky-cta" style={{ flexWrap: 'wrap', gap: 8 }}>
