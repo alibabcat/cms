@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { FiExternalLink, FiMessageSquare, FiX } from 'react-icons/fi'
 import InstructorReviews from '@/admin/InstructorReviews.jsx'
 
@@ -30,7 +31,8 @@ export default function AdminInstructors() {
     api.get('/instructors/admin/all').then(setRows).catch((e) => setError(e.message))
   }, [])
 
-  const shown = (rows || []).filter((r) => filter === 'all' || r.type === filter)
+  const byType = (rows || []).filter((r) => filter === 'all' || r.type === filter)
+  const table = useTable(byType, { resetKey: filter, text: (r) => [r.name, r.title, r.slug, TYPES[r.type], ...(r.courses || []).map((c) => c.name)] })
 
   return (
     <>
@@ -59,6 +61,8 @@ export default function AdminInstructors() {
         </div>
       )}
 
+      <TableSearch table={table} placeholder="جستجو در نام، عنوان یا دوره" style={{ marginBottom: 12 }} />
+
       <div className="table-wrap">
         <table>
           <thead>
@@ -73,10 +77,10 @@ export default function AdminInstructors() {
             </tr>
           </thead>
           <tbody>
-            {rows && shown.length === 0 && (
-              <tr><td colSpan={7} className="muted" style={{ textAlign: 'center' }}>هنوز مدرس فعالی در ERP ثبت نشده است.</td></tr>
+            {rows && table.filtered.length === 0 && (
+              <tr><td colSpan={7} className="muted" style={{ textAlign: 'center' }}>{table.q ? 'مدرسی با این جستجو نیست.' : 'هنوز مدرس فعالی در ERP ثبت نشده است.'}</td></tr>
             )}
-            {shown.map((r) => (
+            {table.rows.map((r) => (
               <tr key={r.id}>
                 <td style={{ width: 56 }}>
                   {r.portraitUrl ? (
@@ -118,6 +122,7 @@ export default function AdminInstructors() {
             ))}
           </tbody>
         </table>
+        <Pager table={table} />
       </div>
     </>
   )

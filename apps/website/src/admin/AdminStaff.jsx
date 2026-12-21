@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { FiPlus, FiTrash2, FiCheck, FiX, FiKey, FiDownload, FiSearch } from 'react-icons/fi'
 import { api } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { Input } from '@/components/ui/input'
 
 // Staff accounts for this panel (AD-15) and the log of who changed what (AD-16).
@@ -23,6 +24,9 @@ export default function AdminStaff() {
   const [error, setError] = useState('')
   const [log, setLog] = useState(null)
   const [filter, setFilter] = useState({ entity: '', actor: '', from: '', to: '' })
+  const staffTable = useTable(staff, { text: (u) => [u.name, u.username, u.roleLabel] })
+  // The server narrows the log by section, person and dates; this searches what it sent.
+  const logTable = useTable(log, { text: (r) => [r.actorName, ENTITY[r.entity] || r.entity, r.entityId && `#${r.entityId}`, r.action, r.summary] })
 
   const loadStaff = () => api.get('/staff').then(setStaff).catch((e) => setError(e.message))
   const query = () => new URLSearchParams(Object.entries(filter).filter(([, v]) => v)).toString()
@@ -90,16 +94,17 @@ export default function AdminStaff() {
         </form>
       )}
 
+      <TableSearch table={staffTable} placeholder="جستجو در نام، نام کاربری یا نقش" style={{ marginBottom: 12 }} />
       <div className="table-wrap mb-2">
         <table>
           <thead>
             <tr><th>نام</th><th>نام کاربری</th><th>نقش</th><th>ایجاد</th><th>عملیات</th></tr>
           </thead>
           <tbody>
-            {staff && staff.length === 0 && (
-              <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>هنوز حسابی ساخته نشده است؛ ورود مدیر اصلی از فایل .env است.</td></tr>
+            {staff && staffTable.filtered.length === 0 && (
+              <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>{staffTable.q ? 'حسابی با این جستجو نیست.' : 'هنوز حسابی ساخته نشده است؛ ورود مدیر اصلی از فایل .env است.'}</td></tr>
             )}
-            {(staff || []).map((u) => (
+            {staffTable.rows.map((u) => (
               <tr key={u.id}>
                 <td><strong>{u.name}</strong></td>
                 <td dir="ltr" style={{ textAlign: 'right' }}>{u.username}</td>
@@ -115,6 +120,7 @@ export default function AdminStaff() {
             ))}
           </tbody>
         </table>
+        <Pager table={staffTable} />
       </div>
 
       <div className="row-between mb-2" style={{ flexWrap: 'wrap', gap: 10, marginTop: 30 }}>
@@ -131,14 +137,15 @@ export default function AdminStaff() {
         <Input style={{ width: 150 }} type="date" value={filter.to} onChange={(e) => setFilter({ ...filter, to: e.target.value })} aria-label="تا تاریخ" />
         <button className="btn btn-gold btn-sm"><FiSearch /> نمایش</button>
       </form>
+      <TableSearch table={logTable} placeholder="جستجو در کاربر، بخش، عملیات یا شرح" style={{ marginBottom: 12 }} />
       <div className="table-wrap">
         <table>
           <thead>
             <tr><th>زمان</th><th>کاربر</th><th>بخش</th><th>عملیات</th><th>شرح</th></tr>
           </thead>
           <tbody>
-            {log && log.length === 0 && <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>موردی ثبت نشده است.</td></tr>}
-            {(log || []).map((r) => (
+            {log && logTable.filtered.length === 0 && <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>{logTable.q ? 'موردی با این جستجو نیست.' : 'موردی ثبت نشده است.'}</td></tr>}
+            {logTable.rows.map((r) => (
               <tr key={r.id}>
                 <td style={{ whiteSpace: 'nowrap', fontSize: 12.5 }}>{when(r.createdAt)}</td>
                 <td>{r.actorName}</td>
@@ -149,6 +156,7 @@ export default function AdminStaff() {
             ))}
           </tbody>
         </table>
+        <Pager table={logTable} />
       </div>
     </>
   )

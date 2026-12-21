@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { api, toman } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { FiPlus, FiTrash2, FiTag, FiCheck, FiX } from 'react-icons/fi'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -21,6 +22,7 @@ export default function AdminCoupons() {
   const [editing, setEditing] = useState(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const table = useTable(coupons, { text: (c) => [c.code, c.percent ? `${c.percent}` : c.amount, c.active ? 'فعال' : 'غیرفعال'] })
 
   async function load() {
     api.get('/coupons/admin/all').then(setCoupons).catch((e) => setError(e.message))
@@ -138,6 +140,8 @@ export default function AdminCoupons() {
         </form>
       )}
 
+      <TableSearch table={table} placeholder="جستجوی کد تخفیف" style={{ marginBottom: 12 }} />
+
       <div className="table-wrap">
         <table>
           <thead>
@@ -151,7 +155,7 @@ export default function AdminCoupons() {
             </tr>
           </thead>
           <tbody>
-            {coupons.map((c) => (
+            {table.rows.map((c) => (
               <tr key={c.id}>
                 <td>
                   <strong dir="ltr" style={{ fontFamily: 'monospace', color: 'var(--gold)' }}>
@@ -177,15 +181,16 @@ export default function AdminCoupons() {
                 </td>
               </tr>
             ))}
-            {coupons.length === 0 && (
+            {table.filtered.length === 0 && (
               <tr>
                 <td colSpan={6} style={{ textAlign: 'center', color: 'var(--muted)', padding: 30 }}>
-                  هنوز کد تخفیفی ایجاد نشده است.
+                  {table.q ? 'کدی با این جستجو نیست.' : 'هنوز کد تخفیفی ایجاد نشده است.'}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
+        <Pager table={table} />
       </div>
     </>
   )

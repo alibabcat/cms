@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useState } from 'react'
 import { api } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { FiAlertTriangle, FiRefreshCw } from 'react-icons/fi'
 
 /** The last 300 checkout failures, server- and browser-side, newest first; a row opens its detail. */
@@ -9,6 +10,7 @@ export default function AdminCheckoutErrors() {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(null)
+  const table = useTable(rows, { text: (r) => [r.message, r.stage, r.status, r.phone, r.userId && `#${r.userId}`, r.orderId, r.ip, r.path, r.source === 'client' ? 'مرورگر' : 'سرور'] })
 
   function load() {
     setError('')
@@ -32,6 +34,8 @@ export default function AdminCheckoutErrors() {
       ) : rows.length === 0 ? (
         <div className="muted">خطایی ثبت نشده است.</div>
       ) : (
+        <>
+        <TableSearch table={table} placeholder="جستجو در پیام، مرحله، موبایل، شماره سفارش یا IP" style={{ marginBottom: 12 }} />
         <div className="table-wrap">
           <table>
             <thead>
@@ -47,7 +51,7 @@ export default function AdminCheckoutErrors() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {table.rows.map((r) => (
                 <Fragment key={r.id}>
                   <tr onClick={() => setOpen(open === r.id ? null : r.id)} style={{ cursor: 'pointer' }}>
                     <td style={{ whiteSpace: 'nowrap' }}>{new Date(r.createdAt).toLocaleString('fa-IR')}</td>
@@ -71,9 +75,14 @@ export default function AdminCheckoutErrors() {
                   )}
                 </Fragment>
               ))}
+              {table.filtered.length === 0 && (
+                <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--muted)', padding: 30 }}>خطایی با این جستجو نیست.</td></tr>
+              )}
             </tbody>
           </table>
+          <Pager table={table} />
         </div>
+        </>
       )}
     </>
   )

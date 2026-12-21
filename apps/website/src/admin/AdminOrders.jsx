@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { api, toman } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { FiSearch, FiCopy, FiCheck, FiX, FiInfo, FiChevronUp, FiChevronDown, FiCalendar, FiDownload } from 'react-icons/fi'
@@ -180,6 +181,8 @@ export default function AdminOrders() {
     })
     return sorted
   }, [orders, statusFilter, productFilter, query, dateFrom, dateTo, sortKey, sortDir])
+  // The screen searches and filters on its own (and the export takes all of `visible`); this only pages it.
+  const table = useTable(visible, { resetKey: [statusFilter, productFilter, query, dateFrom, dateTo, sortKey, sortDir].join('|') })
 
   function toggleSort(key) {
     if (sortKey === key) {
@@ -396,7 +399,7 @@ export default function AdminOrders() {
             </tr>
           </thead>
           <tbody>
-            {visible.map((o) => {
+            {table.rows.map((o) => {
               const [label, cls] = statusMap[o.status] || [o.status, '']
               return (
                 <tr key={o.id}>
@@ -449,6 +452,7 @@ export default function AdminOrders() {
             })}
           </tbody>
         </table>
+        <Pager table={table} />
       </div>
 
       {orders && orders.length === 0 && <div className="empty">هنوز سفارشی ثبت نشده است</div>}

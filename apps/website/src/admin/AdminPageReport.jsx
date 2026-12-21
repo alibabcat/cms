@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Children, isValidElement, useEffect, useState } from 'react'
 import { FiDownload, FiSearch, FiInfo, FiX } from 'react-icons/fi'
 import { api } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { DateObject } from 'react-multi-date-picker'
 import persian from 'react-date-object/calendars/persian'
 import persian_fa from 'react-date-object/locales/persian_fa'
@@ -85,14 +86,29 @@ function List({ values, render = (v) => v }) {
   )
 }
 
+/** The words a row shows, read off its elements, so a report table can be searched without its data. */
+function textOf(node) {
+  if (node == null || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join(' ')
+  if (isValidElement(node)) return [node.props.title, node.props.children].map(textOf).join(' ')
+  return ''
+}
+
+// The rows come as children; past one page they get a search box and pages.
 function Table({ head, children, empty }) {
+  const rows = Children.toArray(children)
+  const table = useTable(rows, { text: (row) => [textOf(row)] })
   return (
     <div className="table-wrap">
+      {rows.length > 10 && <TableSearch table={table} placeholder="جستجو در این جدول" style={{ marginBottom: 10 }} />}
       <table>
         <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{children}</tbody>
+        <tbody>{table.rows}</tbody>
       </table>
       {empty && <div className="empty">در این بازه داده‌ای نیست</div>}
+      {!empty && rows.length > 0 && table.filtered.length === 0 && <div className="empty">ردیفی با این جستجو نیست</div>}
+      {rows.length > 10 && <Pager table={table} />}
     </div>
   )
 }

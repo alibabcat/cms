@@ -7,8 +7,10 @@ import { DateObject } from 'react-multi-date-picker'
 import persian from 'react-date-object/calendars/persian'
 import persian_fa from 'react-date-object/locales/persian_fa'
 import { api } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { USER_PANEL_URL } from '@/lib/userPanel.js'
 import { Input } from '@/components/ui/input'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { JalaliDateInput } from '@/components/ui/jalali-date-input'
@@ -227,7 +229,10 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, 
           <button type="button" onClick={onCancel} disabled={saving} className="btn-icon" style={{ width: 32, height: 32, fontSize: 15, borderRadius: 10 }} aria-label="بستن"><FiX /></button>
         </div>
 
-        <div style={{ overflowY: 'auto', padding: '12px 20px 16px', display: 'grid', gap: 14, position: 'relative', zIndex: 3 }}>
+        {/* The site's scrollbar (shadcn ScrollArea), not the browser's. Its viewport inherits this
+            max height: the screen less the window's margin, header and footer. */}
+        <ScrollArea style={{ flex: '1 1 auto', minHeight: 0, maxHeight: 'calc(100vh - 170px)', position: 'relative', zIndex: 3 }}>
+        <div style={{ padding: '12px 20px 16px', display: 'grid', gap: 14 }}>
           <div style={{ display: 'grid', gap: 10 }}>
             <Field label="عنوان (برای خودتان)">
               <Input className={SM} value={form.title} onChange={set('title')} placeholder="مثلاً: استوری یلدا — پرسشنامه" autoFocus={!form.id} />
@@ -301,6 +306,7 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, 
                     maxDate={new DateObject({ calendar: persian, locale: persian_fa }).add(2, 'year')}
                     placeholder="۱۴۰۵/۰۹/۱۰"
                     className={`${SM} w-[140px]`}
+                    portal
                   />
                   <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm({ ...form, utmDate: todayUtmDate() })}>امروز</button>
                   {form.utmDate && <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm({ ...form, utmDate: '' })} aria-label="پاک کردن تاریخ"><FiX /></button>}
@@ -327,6 +333,7 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, 
             </Section>
           )}
         </div>
+        </ScrollArea>
 
         <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', display: 'grid', gap: 8, position: 'relative', zIndex: 3 }}>
           {error && <div className="alert alert-error" style={{ margin: 0, fontSize: 13 }}>{error}</div>}
@@ -471,6 +478,8 @@ export default function AdminLinks() {
     } else if (sort === 'clicks') rows = [...rows].sort((a, b) => b.clicks - a.clicks)
     return rows
   }, [links, q, tagFilter, sort])
+  // The screen searches, filters by tag and sorts on its own; this only pages it.
+  const table = useTable(shown, { resetKey: `${q}|${tagFilter}|${sort}` })
 
   return (
     <>
@@ -545,7 +554,7 @@ export default function AdminLinks() {
             {links === null && (
               <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--muted)', padding: 30 }}>در حال بارگذاری...</td></tr>
             )}
-            {shown.map((l) => (
+            {table.rows.map((l) => (
               <tr key={l.id} style={l.active ? undefined : { opacity: 0.6 }}>
                 <td style={{ textAlign: 'start' }}>
                   <strong dir="ltr" style={{ fontFamily: 'monospace', color: 'var(--gold)' }}>/l/{l.slug}</strong>
@@ -590,6 +599,7 @@ export default function AdminLinks() {
             )}
           </tbody>
         </table>
+        <Pager table={table} />
       </div>
     </>
   )

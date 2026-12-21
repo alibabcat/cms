@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { FiPlus, FiEdit2, FiTrash2, FiCheck, FiX } from 'react-icons/fi'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -24,6 +25,7 @@ export default function AdminArticles() {
   const [editing, setEditing] = useState(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const table = useTable(articles, { text: (a) => [a.title, a.author, a.tags, a.slug, a.published ? 'منتشر شده' : 'پیش‌نویس'] })
 
   async function load() {
     setArticles(await api.get('/articles/admin/all'))
@@ -145,6 +147,8 @@ export default function AdminArticles() {
         </form>
       )}
 
+      <TableSearch table={table} placeholder="جستجو در عنوان، نویسنده یا برچسب" style={{ marginBottom: 12 }} />
+
       <div className="table-wrap">
         <table>
           <thead>
@@ -158,7 +162,7 @@ export default function AdminArticles() {
             </tr>
           </thead>
           <tbody>
-            {(articles || []).map((a) => (
+            {table.rows.map((a) => (
               <tr key={a.id}>
                 <td style={{ width: 64 }}>
                   {a.cover ? (
@@ -189,8 +193,12 @@ export default function AdminArticles() {
                 </td>
               </tr>
             ))}
+            {articles && table.filtered.length === 0 && (
+              <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--muted)', padding: 30 }}>{table.q ? 'مقاله‌ای با این جستجو نیست.' : 'هنوز مقاله‌ای نوشته نشده است.'}</td></tr>
+            )}
           </tbody>
         </table>
+        <Pager table={table} />
       </div>
     </>
   )

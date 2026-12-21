@@ -24,6 +24,8 @@ const MOBILE_QUERY = '(max-width: 640px)'
  *   today) are disabled. The month and the year in the header are clickable
  *   and switch to month/year grids, so nobody pages back decade by decade.
  * - On phones it opens as the library's bottom sheet with تایید/انصراف.
+ * - `portal`: the calendar is drawn on <body>, above the site's modals (z-index 9999),
+ *   for a field inside a scrolling box that would otherwise cut it off.
  */
 export function JalaliDateInput({
   value,
@@ -33,6 +35,7 @@ export function JalaliDateInput({
   placeholder = '۱۳۷۵/۰۱/۰۱',
   startYear = 1370,
   maxDate,
+  portal = false,
   ...props
 }) {
   // Decided after mount: the layout depends on the screen, which the
@@ -60,6 +63,7 @@ export function JalaliDateInput({
       mobileLabels={{ OK: 'تایید', CANCEL: 'انصراف' }}
       calendarPosition={mobile ? 'bottom-center' : 'bottom-right'}
       fixMainPosition
+      {...(portal ? { portal: true, zIndex: 10000 } : {})}
       containerClassName="w-full"
       render={(inputValue, openCalendar) => (
         <Input

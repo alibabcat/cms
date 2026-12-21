@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useState } from 'react'
 import { api } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiVideo, FiChevronDown, FiChevronUp, FiDownload, FiAlertTriangle } from 'react-icons/fi'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -49,6 +50,7 @@ export default function AdminStudents() {
   const [open, setOpen] = useState(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const table = useTable(students, { text: (s) => [s.name, s.courseLabel, s.attendedAt, STATUS[s.status], ...s.videos.map((v) => v.title), ...s.videos.map((v) => v.instructor?.name)] })
 
   async function load() {
     setStudents(await api.get('/students/admin/all'))
@@ -228,6 +230,8 @@ export default function AdminStudents() {
         </form>
       )}
 
+      <TableSearch table={table} placeholder="جستجو در نام، دوره، ویدئو یا مدرس" style={{ marginBottom: 12 }} />
+
       <div className="table-wrap">
         <table>
           <thead>
@@ -241,10 +245,10 @@ export default function AdminStudents() {
             </tr>
           </thead>
           <tbody>
-            {students && students.length === 0 && (
-              <tr><td colSpan={6} className="muted" style={{ textAlign: 'center' }}>هنوز دانشجویی ثبت نشده است.</td></tr>
+            {students && table.filtered.length === 0 && (
+              <tr><td colSpan={6} className="muted" style={{ textAlign: 'center' }}>{table.q ? 'دانشجویی با این جستجو نیست.' : 'هنوز دانشجویی ثبت نشده است.'}</td></tr>
             )}
-            {(students || []).map((s) => (
+            {table.rows.map((s) => (
               <Fragment key={s.id}>
                 <tr>
                   <td><strong>{s.name}</strong></td>
@@ -295,6 +299,7 @@ export default function AdminStudents() {
             ))}
           </tbody>
         </table>
+        <Pager table={table} />
       </div>
     </>
   )

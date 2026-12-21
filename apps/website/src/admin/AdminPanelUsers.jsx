@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { FiPlus, FiTrash2, FiCheck, FiX, FiEdit2, FiSearch } from 'react-icons/fi'
 import { api } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { Input } from '@/components/ui/input'
 
 // «کاربران پنل»: people picked from the KiaWosch SSO and given chosen sections of this
@@ -115,6 +116,7 @@ export default function AdminPanelUsers() {
 
   const catalogue = data?.permissions || []
   const labelOf = (key) => catalogue.find((p) => p.key === key)?.label || key
+  const table = useTable(data?.users, { text: (u) => [u.name, u.phone, ...u.permissions.map(labelOf)] })
 
   async function save(e) {
     e.preventDefault()
@@ -175,6 +177,8 @@ export default function AdminPanelUsers() {
         </form>
       )}
 
+      <TableSearch table={table} placeholder="جستجو در نام، موبایل یا دسترسی" style={{ marginBottom: 12 }} />
+
       <div className="table-wrap">
         <table>
           <thead>
@@ -182,10 +186,10 @@ export default function AdminPanelUsers() {
           </thead>
           <tbody>
             {!data && !error && <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>در حال بارگذاری...</td></tr>}
-            {data && data.users.length === 0 && (
-              <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>هنوز کاربر پنلی اضافه نشده است.</td></tr>
+            {data && table.filtered.length === 0 && (
+              <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>{table.q ? 'کاربری با این جستجو نیست.' : 'هنوز کاربر پنلی اضافه نشده است.'}</td></tr>
             )}
-            {(data?.users || []).map((u) => (
+            {table.rows.map((u) => (
               <tr key={u.id}>
                 <td><strong>{u.name || '—'}</strong></td>
                 <td dir="ltr" style={{ textAlign: 'right' }}>{u.phone || '—'}</td>
@@ -207,6 +211,7 @@ export default function AdminPanelUsers() {
             ))}
           </tbody>
         </table>
+        <Pager table={table} />
       </div>
     </>
   )

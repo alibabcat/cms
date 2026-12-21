@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { api, toman } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { Input } from '@/components/ui/input'
 import SsoLinkModal from './SsoLinkModal.jsx'
 import {
@@ -122,6 +123,9 @@ export default function AdminUsers() {
       return [u.name, u.email, u.phone].some((v) => (v || '').toLowerCase().includes(needle))
     })
   }, [data, filter, q])
+  // The screen searches on its own (and the export takes all of `rows`); this only pages it.
+  const table = useTable(rows, { resetKey: `${filter}|${q}` })
+  const guestTable = useTable(data?.guestBuyers, { text: (g) => [g.name, g.phone] })
 
   // Exports exactly the rows on screen — `rows` already carries the active
   // filter tab and search box — with every field the user was asked for,
@@ -265,7 +269,7 @@ export default function AdminUsers() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((u) => (
+            {table.rows.map((u) => (
               <tr key={u.id}>
                 <td>{u.id}</td>
                 <td>
@@ -317,6 +321,7 @@ export default function AdminUsers() {
             ))}
           </tbody>
         </table>
+        <Pager table={table} />
       </div>
       {data && rows.length === 0 && <div className="empty">کاربری با این مشخصات یافت نشد</div>}
 
@@ -330,6 +335,7 @@ export default function AdminUsers() {
           <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
             این خریدها بدون ورود به حساب ثبت شده‌اند و شماره‌شان با هیچ حسابی مطابقت ندارد.
           </p>
+          <TableSearch table={guestTable} placeholder="جستجو در نام یا موبایل" style={{ marginBottom: 12 }} />
           <div className="table-wrap">
             <table>
               <thead>
@@ -342,7 +348,7 @@ export default function AdminUsers() {
                 </tr>
               </thead>
               <tbody>
-                {data.guestBuyers.map((g) => (
+                {guestTable.rows.map((g) => (
                   <tr key={g.phone || g.name}>
                     <td><strong>{g.name}</strong></td>
                     <td dir="ltr" style={{ textAlign: 'start' }}>{g.phone}</td>
@@ -351,8 +357,12 @@ export default function AdminUsers() {
                     <td>{faDate(g.lastOrderAt)}</td>
                   </tr>
                 ))}
+                {guestTable.filtered.length === 0 && (
+                  <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--muted)', padding: 30 }}>خریداری با این جستجو نیست.</td></tr>
+                )}
               </tbody>
             </table>
+            <Pager table={guestTable} />
           </div>
         </>
       )}
