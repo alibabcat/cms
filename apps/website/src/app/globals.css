@@ -2869,6 +2869,9 @@ tr:last-child td { border-bottom: none; }
    warning has to be readable, so the VPN modal gets a solid surface. */
 .liquid-glass-card.vpn-modal { background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; }
 [data-theme="light"] .liquid-glass-card.vpn-modal { background: #ffffff; }
+/* The short-link form (/admin/links): a long form reads better on a solid card than on glass. */
+.liquid-glass-card.link-modal { background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-theme="light"] .liquid-glass-card.link-modal { background: #ffffff; }
 .vpn-modal-steps { list-style: persian; }
 
 /* ---------------------------------------------------------------------------

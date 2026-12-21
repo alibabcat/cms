@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { FiPlus, FiCopy, FiCheck, FiX, FiEdit2, FiBarChart2, FiLink, FiExternalLink, FiSearch } from 'react-icons/fi'
+import { FiPlus, FiCopy, FiCheck, FiX, FiEdit2, FiBarChart2, FiLink, FiExternalLink, FiSearch, FiShuffle, FiTag } from 'react-icons/fi'
 import { DateObject } from 'react-multi-date-picker'
 import persian from 'react-date-object/calendars/persian'
 import persian_fa from 'react-date-object/locales/persian_fa'
@@ -52,7 +52,24 @@ function hostOf(target) {
   }
 }
 
-const empty = { id: null, title: '', targetUrl: '/questionnaire', slug: '', utmSource: '', utmMedium: '', utmCampaign: '', utmContent: '', utmTerm: '', utmDate: '', addUtm: true, active: true, mode: 'site' }
+// The server's alphabet (lib/short-links.js): no 0/o, 1/l/i, so a code read aloud is typed right.
+const SLUG_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
+function randomSlug(taken, length = 6) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const bytes = crypto.getRandomValues(new Uint32Array(length))
+    const slug = Array.from(bytes, (n) => SLUG_ALPHABET[n % SLUG_ALPHABET.length]).join('')
+    if (!taken.has(slug)) return slug
+  }
+  return ''
+}
+
+// The server keeps the same limits (lib/short-links.js cleanTags).
+const MAX_TAGS = 10
+const tidyTag = (tag) => String(tag).trim().replace(/\s+/g, ' ').slice(0, 30)
+const sameTag = (a, b) => a.toLowerCase() === b.toLowerCase()
+const byFa = (a, b) => a.localeCompare(b, 'fa')
+
+const empty = { id: null, title: '', tags: [], targetUrl: '/questionnaire', slug: '', utmSource: '', utmMedium: '', utmCampaign: '', utmContent: '', utmTerm: '', utmDate: '', addUtm: true, active: true, mode: 'site' }
 
 /** The address a link will send to, as the server builds it (lib/short-links.js destination). */
 function preview(form) {
@@ -88,116 +105,238 @@ function CopyButton({ text, label = 'کپی' }) {
   )
 }
 
+// Compact fields: the form holds a dozen of them, so the kit's 44px input is too tall here.
+const SM = 'h-9 px-3 text-sm md:text-sm'
+
 function Field({ label, children, hint }) {
   return (
-    <div className="field" style={{ display: 'grid', gap: 4 }}>
-      <Label style={{ fontSize: 13 }}>{label}</Label>
+    <div style={{ display: 'grid', gap: 4 }}>
+      <Label style={{ fontSize: 12.5 }}>{label}</Label>
       {children}
-      {hint && <span className="muted" style={{ fontSize: 11.5 }}>{hint}</span>}
+      {hint && <span className="muted" style={{ fontSize: 11 }}>{hint}</span>}
     </div>
   )
 }
 
-function LinkForm({ form, setForm, onSave, onCancel, saving, origin }) {
+/** One group of the form, under a small heading. */
+function Section({ title, children }) {
+  return (
+    <section style={{ display: 'grid', gap: 10, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+      <h4 style={{ fontSize: 13, fontWeight: 800, color: 'var(--muted)', margin: 0 }}>{title}</h4>
+      {children}
+    </section>
+  )
+}
+
+/** A UTM parameter as one row: its name, then its value; the rows stack. */
+function UtmRow({ label, param, children }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(110px, 150px) 1fr', gap: 10, alignItems: 'center' }}>
+      <div style={{ fontSize: 12.5, lineHeight: 1.4 }}>
+        {label}
+        <div className="muted" dir="ltr" style={{ fontSize: 10.5, textAlign: 'end' }}>{param}</div>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function TagInput({ tags, onChange, known }) {
+  const [draft, setDraft] = useState('')
+  const add = (value) => {
+    const tag = tidyTag(value)
+    if (!tag || tags.length >= MAX_TAGS) return setDraft('')
+    // An existing tag in another case is reused as it is spelled.
+    const spelled = known.find((k) => sameTag(k, tag)) || tag
+    if (!tags.some((t) => sameTag(t, spelled))) onChange([...tags, spelled])
+    setDraft('')
+  }
+  const suggestions = known.filter((k) => !tags.some((t) => sameTag(t, k)))
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      {tags.length > 0 && (
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {tags.map((tag) => (
+            <span key={tag} className="badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              {tag}
+              <button type="button" onClick={() => onChange(tags.filter((t) => t !== tag))} aria-label={`حذف برچسب ${tag}`} style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', color: 'inherit', display: 'inline-flex' }}><FiX size={12} /></button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="row" style={{ gap: 6 }}>
+        <Input
+          className={SM}
+          value={draft}
+          onChange={(e) => {
+            // Typing a comma (or picking from the list and adding one) closes the tag.
+            const value = e.target.value
+            if (/[,،]$/.test(value)) add(value.slice(0, -1))
+            else setDraft(value)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); add(draft) }
+            else if (e.key === 'Backspace' && !draft && tags.length) onChange(tags.slice(0, -1))
+          }}
+          onBlur={() => draft.trim() && add(draft)}
+          list="link-tags"
+          maxLength={30}
+          disabled={tags.length >= MAX_TAGS}
+          placeholder={tags.length >= MAX_TAGS ? `حداکثر ${fa(MAX_TAGS)} برچسب` : 'مثلاً: یلدا، اینستاگرام'}
+        />
+        <button type="button" className="btn btn-outline btn-sm" onClick={() => add(draft)} disabled={!draft.trim()}><FiPlus /> افزودن</button>
+      </div>
+      <datalist id="link-tags">{suggestions.map((t) => <option key={t} value={t} />)}</datalist>
+    </div>
+  )
+}
+
+function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, takenSlugs, error }) {
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
   const external = form.mode === 'other'
   const finalUrl = preview(form)
+  const utmOff = external && form.addUtm === false
+
+  // Escape closes, as the backdrop does; the page behind does not scroll under the window.
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && !saving && onCancel()
+    document.addEventListener('keydown', onKey)
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = overflow
+    }
+  }, [onCancel, saving])
+
   return (
-    <form onSubmit={onSave} className="card mb-2" style={{ textAlign: 'start', display: 'grid', gap: 14 }}>
-      <h3 style={{ fontSize: 17, fontWeight: 900 }}>{form.id ? `ویرایش /l/${form.slug}` : 'لینک کوتاه جدید'}</h3>
-
-      <div className="field-row">
-        <Field label="عنوان (برای خودتان)">
-          <Input value={form.title} onChange={set('title')} placeholder="مثلاً: استوری یلدا — پرسشنامه" />
-        </Field>
-        <Field label="کد لینک" hint={form.id ? 'کد لینک ساخته‌شده عوض نمی‌شود.' : 'خالی بماند تا یک کد کوتاه تصادفی ساخته شود. فقط حروف کوچک انگلیسی، عدد و خط تیره.'}>
-          <div className="row" style={{ gap: 6, alignItems: 'center' }} dir="ltr">
-            <span className="muted" style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{origin.replace(/^https?:\/\//, '')}/l/</span>
-            <Input value={form.slug} onChange={set('slug')} disabled={Boolean(form.id)} placeholder="yalda" dir="ltr" />
-          </div>
-        </Field>
-      </div>
-
-      <Field
-        label="مقصد"
-        hint={external
-          ? 'آدرس سایت دیگر؛ بدون https:// هم قبول است (مثل t.me/kiawosch). کلیک همین‌جا شمرده می‌شود، اما بازدید از آن سایت در گزارش صفحات این سایت نمی‌آید.'
-          : 'آدرسی از همین سایت، با / شروع می‌شود (مثل /questionnaire).'}
+    <div className="liquid-modal-overlay">
+      <div className="liquid-modal-backdrop" onClick={() => !saving && onCancel()} />
+      <form
+        onSubmit={onSave}
+        className="liquid-glass-card link-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={form.id ? `ویرایش /l/${form.slug}` : 'لینک کوتاه جدید'}
+        style={{ direction: 'rtl', textAlign: 'start', maxWidth: 620, padding: 0, display: 'flex', flexDirection: 'column', maxHeight: 'calc(100vh - 40px)', overflow: 'hidden' }}
       >
-        <div className="row" style={{ gap: 6 }} role="tablist">
-          <button type="button" role="tab" aria-selected={!external} className={`btn btn-sm ${!external ? 'btn-gold' : 'btn-outline'}`} onClick={() => external && setForm({ ...form, mode: 'site', targetUrl: '/questionnaire', addUtm: true })}>صفحه‌ای از سایت</button>
-          <button type="button" role="tab" aria-selected={external} className={`btn btn-sm ${external ? 'btn-gold' : 'btn-outline'}`} onClick={() => !external && setForm({ ...form, mode: 'other', targetUrl: '' })}><FiExternalLink /> سایت دیگر</button>
+        <div className="row-between" style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)', gap: 10, position: 'relative', zIndex: 3 }}>
+          <strong style={{ fontSize: 16 }}>
+            {form.id ? <>ویرایش <span dir="ltr" style={{ fontFamily: 'monospace', color: 'var(--gold)' }}>/l/{form.slug}</span></> : 'لینک کوتاه جدید'}
+          </strong>
+          <button type="button" onClick={onCancel} disabled={saving} className="btn-icon" style={{ width: 32, height: 32, fontSize: 15, borderRadius: 10 }} aria-label="بستن"><FiX /></button>
         </div>
-        <Input value={form.targetUrl} onChange={set('targetUrl')} dir="ltr" required placeholder={external ? 'https://t.me/kiawosch' : '/questionnaire'} />
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          {(external ? OTHER_SITES : TARGETS).map(([path, label]) => (
-            <button key={path} type="button" className={`btn btn-sm ${form.targetUrl === path ? 'btn-gold' : 'btn-outline'}`} onClick={() => setForm({ ...form, targetUrl: path })}>{label}</button>
-          ))}
-        </div>
-        {external && (
-          <Label className="row" style={{ gap: 8, fontSize: 13, cursor: 'pointer', marginTop: 4 }}>
-            <Checkbox checked={form.addUtm !== false} onCheckedChange={(v) => setForm({ ...form, addUtm: v === true })} />
-            برچسب‌های UTM به آدرس مقصد هم اضافه شود
-            <span className="muted" style={{ fontSize: 11.5 }}>(اگر آن سایت با پارامتر اضافه خطا می‌دهد، خاموشش کنید؛ UTM همچنان روی همین لینک ثبت می‌ماند)</span>
-          </Label>
-        )}
-      </Field>
 
-      <div className="field-row">
-        <Field label="منبع (utm_source)">
-          <Input value={form.utmSource} onChange={set('utmSource')} list="link-sources" dir="ltr" placeholder="instagram" />
-        </Field>
-        <Field label="رسانه (utm_medium)">
-          <Input value={form.utmMedium} onChange={set('utmMedium')} list="link-mediums" dir="ltr" placeholder="story" />
-        </Field>
-        <Field label="کمپین (utm_campaign)">
-          <Input value={form.utmCampaign} onChange={set('utmCampaign')} dir="ltr" placeholder="yalda" />
-        </Field>
-      </div>
-      <div className="field-row">
-        <Field label="تاریخ لینک (utm_date)" hint="روز انتشار پست یا استوری؛ مثل 1405_09_10 فرستاده می‌شود.">
-          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-            <JalaliDateInput
-              value={utmDateToField(form.utmDate)}
-              onChange={(v) => setForm({ ...form, utmDate: fieldToUtmDate(v) })}
-              startYear={new DateObject({ calendar: persian }).year}
-              maxDate={new DateObject({ calendar: persian, locale: persian_fa }).add(2, 'year')}
-              placeholder="۱۴۰۵/۰۹/۱۰"
-              style={{ width: 150 }}
-            />
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm({ ...form, utmDate: todayUtmDate() })}>امروز</button>
-            {form.utmDate && <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm({ ...form, utmDate: '' })} aria-label="پاک کردن تاریخ"><FiX /></button>}
+        <div style={{ overflowY: 'auto', padding: '12px 20px 16px', display: 'grid', gap: 14, position: 'relative', zIndex: 3 }}>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <Field label="عنوان (برای خودتان)">
+              <Input className={SM} value={form.title} onChange={set('title')} placeholder="مثلاً: استوری یلدا — پرسشنامه" autoFocus={!form.id} />
+            </Field>
+            <Field label="کد لینک" hint={form.id ? 'کد لینک ساخته‌شده عوض نمی‌شود.' : 'خالی بماند یا «تصادفی» را بزنید. فقط حروف کوچک انگلیسی، عدد و خط تیره.'}>
+              <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'nowrap' }} dir="ltr">
+                <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{origin.replace(/^https?:\/\//, '')}/l/</span>
+                <Input className={`${SM} font-mono`} value={form.slug} onChange={set('slug')} disabled={Boolean(form.id)} placeholder="yalda" dir="ltr" />
+                {!form.id && (
+                  <button type="button" className="btn btn-outline btn-sm" style={{ whiteSpace: 'nowrap' }} onClick={() => setForm({ ...form, slug: randomSlug(takenSlugs) })} title="ساخت کد تصادفی">
+                    <FiShuffle /> تصادفی
+                  </button>
+                )}
+              </div>
+            </Field>
+            <Field label="برچسب‌ها" hint="فقط برای دسته‌بندی در همین صفحه؛ به آدرس اضافه نمی‌شوند. با Enter یا ویرگول جدا کنید.">
+              <TagInput tags={form.tags || []} onChange={(tags) => setForm({ ...form, tags })} known={knownTags} />
+            </Field>
           </div>
-        </Field>
-        <Field label="محتوا (utm_content)">
-          <Input value={form.utmContent} onChange={set('utmContent')} dir="ltr" placeholder="video-1" />
-        </Field>
-        <Field label="کلیدواژه (utm_term)">
-          <Input value={form.utmTerm} onChange={set('utmTerm')} dir="ltr" />
-        </Field>
-      </div>
-      <datalist id="link-sources">{SOURCES.map((s) => <option key={s} value={s} />)}</datalist>
-      <datalist id="link-mediums">{MEDIUMS.map((m) => <option key={m} value={m} />)}</datalist>
 
-      {finalUrl && (
-        <div style={{ fontSize: 12.5, background: 'var(--bg-2)', borderRadius: 10, padding: '8px 12px' }}>
-          <span className="muted">مقصد نهایی: </span>
-          <span dir="ltr" style={{ wordBreak: 'break-all' }}>{finalUrl}</span>
+          <Section title="مقصد">
+            <div className="row" style={{ gap: 6 }} role="tablist">
+              <button type="button" role="tab" aria-selected={!external} className={`btn btn-sm ${!external ? 'btn-gold' : 'btn-outline'}`} onClick={() => external && setForm({ ...form, mode: 'site', targetUrl: '/questionnaire', addUtm: true })}>صفحه‌ای از سایت</button>
+              <button type="button" role="tab" aria-selected={external} className={`btn btn-sm ${external ? 'btn-gold' : 'btn-outline'}`} onClick={() => !external && setForm({ ...form, mode: 'other', targetUrl: '' })}><FiExternalLink /> سایت دیگر</button>
+            </div>
+            <Input className={SM} value={form.targetUrl} onChange={set('targetUrl')} dir="ltr" required placeholder={external ? 'https://t.me/kiawosch' : '/questionnaire'} />
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {(external ? OTHER_SITES : TARGETS).map(([path, label]) => (
+                <button key={path} type="button" className={`btn btn-sm ${form.targetUrl === path ? 'btn-gold' : 'btn-outline'}`} style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => setForm({ ...form, targetUrl: path })}>{label}</button>
+              ))}
+            </div>
+            <span className="muted" style={{ fontSize: 11 }}>
+              {external
+                ? 'آدرس سایت دیگر؛ بدون https:// هم قبول است (مثل t.me/kiawosch). کلیک همین‌جا شمرده می‌شود، اما بازدید از آن سایت در گزارش صفحات این سایت نمی‌آید.'
+                : 'آدرسی از همین سایت، با / شروع می‌شود (مثل /questionnaire).'}
+            </span>
+          </Section>
+
+          <Section title="برچسب‌های UTM">
+            {external && (
+              <Label className="row" style={{ gap: 8, fontSize: 12.5, cursor: 'pointer', alignItems: 'flex-start' }}>
+                <Checkbox checked={form.addUtm !== false} onCheckedChange={(v) => setForm({ ...form, addUtm: v === true })} style={{ marginTop: 2 }} />
+                <span>
+                  به آدرس مقصد هم اضافه شود
+                  <span className="muted" style={{ display: 'block', fontSize: 11 }}>اگر آن سایت با پارامتر اضافه خطا می‌دهد، خاموشش کنید؛ UTM همچنان روی همین لینک ثبت می‌ماند.</span>
+                </span>
+              </Label>
+            )}
+            <div style={{ display: 'grid', gap: 8, opacity: utmOff ? 0.6 : 1 }}>
+              <UtmRow label="منبع" param="utm_source">
+                <Input className={SM} value={form.utmSource} onChange={set('utmSource')} list="link-sources" dir="ltr" placeholder="instagram" />
+              </UtmRow>
+              <UtmRow label="رسانه" param="utm_medium">
+                <Input className={SM} value={form.utmMedium} onChange={set('utmMedium')} list="link-mediums" dir="ltr" placeholder="story" />
+              </UtmRow>
+              <UtmRow label="کمپین" param="utm_campaign">
+                <Input className={SM} value={form.utmCampaign} onChange={set('utmCampaign')} dir="ltr" placeholder="yalda" />
+              </UtmRow>
+              <UtmRow label="محتوا" param="utm_content">
+                <Input className={SM} value={form.utmContent} onChange={set('utmContent')} dir="ltr" placeholder="video-1" />
+              </UtmRow>
+              <UtmRow label="کلیدواژه" param="utm_term">
+                <Input className={SM} value={form.utmTerm} onChange={set('utmTerm')} dir="ltr" />
+              </UtmRow>
+              <UtmRow label="تاریخ انتشار" param="utm_date">
+                <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'nowrap' }}>
+                  <JalaliDateInput
+                    value={utmDateToField(form.utmDate)}
+                    onChange={(v) => setForm({ ...form, utmDate: fieldToUtmDate(v) })}
+                    startYear={new DateObject({ calendar: persian }).year}
+                    maxDate={new DateObject({ calendar: persian, locale: persian_fa }).add(2, 'year')}
+                    placeholder="۱۴۰۵/۰۹/۱۰"
+                    className={`${SM} w-[140px]`}
+                  />
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm({ ...form, utmDate: todayUtmDate() })}>امروز</button>
+                  {form.utmDate && <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm({ ...form, utmDate: '' })} aria-label="پاک کردن تاریخ"><FiX /></button>}
+                </div>
+              </UtmRow>
+            </div>
+            <datalist id="link-sources">{SOURCES.map((s) => <option key={s} value={s} />)}</datalist>
+            <datalist id="link-mediums">{MEDIUMS.map((m) => <option key={m} value={m} />)}</datalist>
+
+            {finalUrl && (
+              <div style={{ fontSize: 12, background: 'var(--bg-2)', borderRadius: 10, padding: '8px 12px' }}>
+                <span className="muted">مقصد نهایی: </span>
+                <span dir="ltr" style={{ wordBreak: 'break-all' }}>{finalUrl}</span>
+              </div>
+            )}
+          </Section>
+
+          {form.id && (
+            <Section title="وضعیت">
+              <Label className="row" style={{ gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                <Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v === true })} />
+                لینک فعال است (لینک غیرفعال به صفحه اصلی می‌رود)
+              </Label>
+            </Section>
+          )}
         </div>
-      )}
 
-      {form.id && (
-        <Label className="row" style={{ gap: 8, fontSize: 14, cursor: 'pointer' }}>
-          <Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v === true })} />
-          لینک فعال است (لینک غیرفعال به صفحه اصلی می‌رود)
-        </Label>
-      )}
-
-      <div className="row">
-        <button className="btn btn-gold" disabled={saving}><FiCheck /> {saving ? 'در حال ذخیره...' : form.id ? 'ذخیره تغییرات' : 'ساخت لینک کوتاه'}</button>
-        <button type="button" className="btn btn-outline" onClick={onCancel}><FiX /> انصراف</button>
-      </div>
-    </form>
+        <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', display: 'grid', gap: 8, position: 'relative', zIndex: 3 }}>
+          {error && <div className="alert alert-error" style={{ margin: 0, fontSize: 13 }}>{error}</div>}
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn btn-gold btn-sm" disabled={saving}><FiCheck /> {saving ? 'در حال ذخیره...' : form.id ? 'ذخیره تغییرات' : 'ساخت لینک کوتاه'}</button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={onCancel} disabled={saving}><FiX /> انصراف</button>
+          </div>
+        </div>
+      </form>
+    </div>
   )
 }
 
@@ -263,6 +402,8 @@ export default function AdminLinks() {
   const [created, setCreated] = useState(null)
   const [statsFor, setStatsFor] = useState(null)
   const [q, setQ] = useState('')
+  const [tagFilter, setTagFilter] = useState('')
+  const [sort, setSort] = useState('newest')
   // Short links are handed out on kiawosch.com, whichever domain the admin is open on.
   const origin = SHORT_LINK_ORIGIN
 
@@ -271,6 +412,9 @@ export default function AdminLinks() {
   }, [])
 
   const shortUrl = (slug) => `${origin}/l/${slug}`
+  // Stable, so the window's Escape listener is not re-added on every keystroke.
+  const closeForm = useCallback(() => { setForm(null); setError('') }, [])
+  const openForm = (next) => { setCreated(null); setError(''); setForm(next) }
 
   async function save(e) {
     e.preventDefault()
@@ -300,11 +444,33 @@ export default function AdminLinks() {
     }
   }
 
+  /** Every tag in use, with how many links carry it, in Persian alphabetical order. */
+  const tagCounts = useMemo(() => {
+    const counts = new Map()
+    for (const l of links || []) for (const t of l.tags || []) counts.set(t, (counts.get(t) || 0) + 1)
+    return [...counts.entries()].sort(([a], [b]) => byFa(a, b))
+  }, [links])
+  const knownTags = useMemo(() => tagCounts.map(([t]) => t), [tagCounts])
+  const takenSlugs = useMemo(() => new Set((links || []).map((l) => l.slug)), [links])
+
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    if (!needle) return links || []
-    return (links || []).filter((l) => [l.slug, l.title, l.targetUrl, l.external, l.utmSource, l.utmMedium, l.utmCampaign, l.utmContent, l.utmDate].some((v) => (v || '').toLowerCase().includes(needle)))
-  }, [links, q])
+    let rows = links || []
+    if (tagFilter === '__none') rows = rows.filter((l) => !l.tags?.length)
+    else if (tagFilter) rows = rows.filter((l) => l.tags?.includes(tagFilter))
+    if (needle) rows = rows.filter((l) => [l.slug, l.title, l.targetUrl, l.external, l.utmSource, l.utmMedium, l.utmCampaign, l.utmContent, l.utmDate, ...(l.tags || [])].some((v) => (v || '').toLowerCase().includes(needle)))
+    if (sort === 'tags') {
+      // By the tags in alphabetical order; links without a tag last, newest first within a tie.
+      const key = (l) => [...(l.tags || [])].sort(byFa).join('\u0000')
+      rows = [...rows].sort((a, b) => {
+        const ka = key(a)
+        const kb = key(b)
+        if (!ka !== !kb) return ka ? -1 : 1
+        return byFa(ka, kb) || new Date(b.createdAt) - new Date(a.createdAt)
+      })
+    } else if (sort === 'clicks') rows = [...rows].sort((a, b) => b.clicks - a.clicks)
+    return rows
+  }, [links, q, tagFilter, sort])
 
   return (
     <>
@@ -312,7 +478,7 @@ export default function AdminLinks() {
         <h2 style={{ fontSize: 24, fontWeight: 900 }}>لینک‌های کوتاه</h2>
         <div className="row" style={{ gap: 8 }}>
           <Link className="btn btn-outline btn-sm" href="/admin/reports?tab=links"><FiBarChart2 /> گزارش به تفکیک عنوان و لینک</Link>
-          <button className="btn btn-gold btn-sm" onClick={() => { setCreated(null); setForm({ ...empty }) }}><FiPlus /> لینک کوتاه جدید</button>
+          <button className="btn btn-gold btn-sm" onClick={() => openForm({ ...empty })}><FiPlus /> لینک کوتاه جدید</button>
         </div>
       </div>
 
@@ -321,7 +487,7 @@ export default function AdminLinks() {
         کلیک ربات‌های پیش‌نمایش لینک (تلگرام، واتساپ، اینستاگرام و…) شمرده نمی‌شود. لینک حذف نمی‌شود؛ غیرفعالش کنید تا به صفحه اصلی برود.
       </div>
 
-      {error && <div className="alert alert-error">{error}</div>}
+      {error && !form && <div className="alert alert-error">{error}</div>}
 
       {created && (
         <div className="card mb-2" style={{ textAlign: 'start', borderColor: 'var(--gold)' }}>
@@ -335,14 +501,31 @@ export default function AdminLinks() {
         </div>
       )}
 
-      {form && <LinkForm form={form} setForm={setForm} onSave={save} onCancel={() => setForm(null)} saving={saving} origin={origin} />}
+      {form && <LinkForm form={form} setForm={setForm} onSave={save} onCancel={closeForm} saving={saving} origin={origin} knownTags={knownTags} takenSlugs={takenSlugs} error={error} />}
 
       {statsFor && <LinkStats key={statsFor.id} link={statsFor} onClose={() => setStatsFor(null)} />}
 
-      <div className="row mb-2" style={{ gap: 8, alignItems: 'center' }}>
+      <div className="row mb-2" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <FiSearch className="muted" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جستجو در کد، عنوان، مقصد یا UTM" style={{ maxWidth: 360 }} />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جستجو در کد، عنوان، مقصد، UTM یا برچسب" style={{ maxWidth: 360 }} />
+        <div className="row" style={{ gap: 6, marginInlineStart: 'auto', alignItems: 'center' }}>
+          <span className="muted" style={{ fontSize: 12.5 }}>مرتب‌سازی:</span>
+          {[['newest', 'جدیدترین'], ['tags', 'برچسب'], ['clicks', 'بیشترین کلیک']].map(([key, label]) => (
+            <button key={key} type="button" className={`btn btn-sm ${sort === key ? 'btn-gold' : 'btn-outline'}`} onClick={() => setSort(key)}>{label}</button>
+          ))}
+        </div>
       </div>
+
+      {tagCounts.length > 0 && (
+        <div className="row mb-2" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <FiTag className="muted" />
+          <button type="button" className={`btn btn-sm ${!tagFilter ? 'btn-gold' : 'btn-outline'}`} onClick={() => setTagFilter('')}>همه ({fa(links?.length)})</button>
+          {tagCounts.map(([tag, count]) => (
+            <button key={tag} type="button" className={`btn btn-sm ${tagFilter === tag ? 'btn-gold' : 'btn-outline'}`} onClick={() => setTagFilter(tagFilter === tag ? '' : tag)}>{tag} ({fa(count)})</button>
+          ))}
+          <button type="button" className={`btn btn-sm ${tagFilter === '__none' ? 'btn-gold' : 'btn-outline'}`} onClick={() => setTagFilter(tagFilter === '__none' ? '' : '__none')}>بدون برچسب</button>
+        </div>
+      )}
 
       <div className="table-wrap">
         <table>
@@ -367,6 +550,13 @@ export default function AdminLinks() {
                 <td style={{ textAlign: 'start' }}>
                   <strong dir="ltr" style={{ fontFamily: 'monospace', color: 'var(--gold)' }}>/l/{l.slug}</strong>
                   {l.title && <div className="muted" style={{ fontSize: 12 }}>{l.title}</div>}
+                  {l.tags?.length > 0 && (
+                    <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+                      {l.tags.map((tag) => (
+                        <button key={tag} type="button" className="badge" style={{ fontSize: 10.5, cursor: 'pointer', border: 0 }} onClick={() => setTagFilter(tag)} title="فقط لینک‌های این برچسب">{tag}</button>
+                      ))}
+                    </div>
+                  )}
                 </td>
                 <td dir="ltr" style={{ textAlign: 'left', maxWidth: 260, wordBreak: 'break-all', fontSize: 12 }}>
                   {l.external && <span className="badge" dir="rtl" style={{ fontSize: 10.5, marginInlineEnd: 4 }} title="سایت دیگر">{hostOf(l.targetUrl)}</span>}
@@ -390,13 +580,13 @@ export default function AdminLinks() {
                   <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                     <CopyButton text={shortUrl(l.slug)} />
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => setStatsFor(l)} title="آمار کلیک‌ها"><FiBarChart2 /></button>
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => { setCreated(null); setForm({ ...empty, ...l, mode: l.external ? 'other' : 'site' }) }} title="ویرایش"><FiEdit2 /></button>
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => openForm({ ...empty, ...l, tags: l.tags || [], mode: l.external ? 'other' : 'site' })} title="ویرایش"><FiEdit2 /></button>
                   </div>
                 </td>
               </tr>
             ))}
             {links && shown.length === 0 && (
-              <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--muted)', padding: 30 }}>{q ? 'لینکی با این جستجو نیست.' : 'هنوز لینک کوتاهی ساخته نشده است.'}</td></tr>
+              <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--muted)', padding: 30 }}>{q || tagFilter ? 'لینکی با این جستجو یا برچسب نیست.' : 'هنوز لینک کوتاهی ساخته نشده است.'}</td></tr>
             )}
           </tbody>
         </table>

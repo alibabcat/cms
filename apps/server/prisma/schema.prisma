@@ -500,6 +500,8 @@ model ShortLink {
   // Off for another website that rejects unknown query parameters: the visitor goes
   // there as is, and the click is still counted here.
   addUtm      Boolean   @default(true)
+  // Free labels for the admin's own grouping (lib/short-links.js cleanTags); never sent to the visitor.
+  tags        String[]  @default([])
   active      Boolean   @default(true)
   clicks      Int       @default(0) // people, not link-preview bots
   lastClickAt DateTime?

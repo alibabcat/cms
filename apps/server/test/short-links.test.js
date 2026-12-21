@@ -74,6 +74,15 @@ test('another website: typed without https, kept as is when UTM is off, its host
   assert.deepEqual(s.cleanLinkInput({ addUtm: false }).data, { addUtm: false })
 })
 
+test('tags are trimmed, kept once whatever their case, and capped', () => {
+  assert.deepEqual(s.cleanTags([' یلدا ', 'Story', 'story', '', 'کمپین   پاییز']), ['یلدا', 'Story', 'کمپین پاییز'])
+  assert.deepEqual(s.cleanTags('یلدا، instagram ,'), ['یلدا', 'instagram'])
+  assert.equal(s.cleanTags(Array.from({ length: 20 }, (_, i) => `t${i}`)).length, s.MAX_TAGS)
+  assert.equal(s.cleanTags(['x'.repeat(50)])[0].length, s.MAX_TAG_LENGTH)
+  assert.deepEqual(s.cleanLinkInput({ tags: ['a', 'A'] }).data, { tags: ['a'] })
+  assert.equal(s.cleanLinkInput({ title: 'x' }).data.tags, undefined, 'an edit that sends no tags keeps them')
+})
+
 test('a page of this site learns which short link it was (utm_link); another website does not', () => {
   const link = { slug: 'yalda-ig', targetUrl: '/questionnaire', utmSource: 'instagram', utmCampaign: 'yalda' }
   assert.equal(s.destination(link), '/questionnaire?utm_source=instagram&utm_campaign=yalda&utm_link=yalda-ig')

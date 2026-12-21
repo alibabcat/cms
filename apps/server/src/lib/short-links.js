@@ -16,6 +16,23 @@ export function randomSlug(length = 6) {
   return slug
 }
 
+export const MAX_TAGS = 10
+export const MAX_TAG_LENGTH = 30
+
+/**
+ * Tags as typed (an array, or one string split on commas): trimmed, inner spaces
+ * collapsed, the same tag in another case kept once, at most MAX_TAGS of them.
+ */
+export function cleanTags(value) {
+  const raw = Array.isArray(value) ? value : String(value ?? '').split(/[,،]/)
+  const seen = new Map()
+  for (const item of raw) {
+    const tag = String(item ?? '').trim().replace(/\s+/g, ' ').slice(0, MAX_TAG_LENGTH)
+    if (tag && !seen.has(tag.toLowerCase())) seen.set(tag.toLowerCase(), tag)
+  }
+  return [...seen.values()].slice(0, MAX_TAGS)
+}
+
 /** A slug as typed, lower-cased with spaces as dashes, or '' when it cannot be one. */
 export function cleanSlug(value) {
   const slug = String(value ?? '').trim().toLowerCase().replace(/[\s_]+/g, '-')
@@ -76,6 +93,7 @@ export function cleanLinkInput(body = {}, { creating = false } = {}) {
     const value = String(body[key] ?? '').trim()
     data[key] = key === 'utmDate' ? normalizeUtmDate(value) : key === 'utmSource' || key === 'utmMedium' ? value.toLowerCase().slice(0, max) : value.slice(0, max)
   }
+  if (body.tags !== undefined) data.tags = cleanTags(body.tags)
   if (body.active !== undefined) data.active = Boolean(body.active)
   if (body.addUtm !== undefined) data.addUtm = Boolean(body.addUtm)
   return { data }
