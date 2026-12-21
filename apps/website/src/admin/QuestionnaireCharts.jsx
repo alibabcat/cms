@@ -18,13 +18,6 @@ const RANGES = [
   { days: 365, label: 'یک سال' },
 ]
 
-const TEMPERATURES = [
-  { key: 'HOT', label: 'داغ', color: 'var(--viz-hot)' },
-  { key: 'WARM', label: 'گرم', color: 'var(--viz-warm)' },
-  { key: 'LUKEWARM', label: 'نیمه‌گرم', color: 'var(--viz-lukewarm)' },
-  { key: 'COLD', label: 'سرد', color: 'var(--viz-cold)' },
-]
-
 const STATUS_ROWS = [
   { key: 'COMPLETED', label: 'تکمیل‌شده' },
   { key: 'IN_PROGRESS', label: 'در حال پاسخ' },
@@ -115,28 +108,6 @@ export function HBars({ rows, total }) {
   )
 }
 
-function TemperatureSplit({ counts }) {
-  const total = TEMPERATURES.reduce((sum, t) => sum + (counts[t.key] || 0), 0)
-  if (!total) return <p className="muted" style={{ fontSize: 13 }}>هنوز پرسشنامهٔ تکمیل‌شده‌ای نیست.</p>
-  return (
-    <>
-      <div className="qviz-stack" role="img" aria-label={TEMPERATURES.map((t) => `${t.label} ${fa(counts[t.key])}`).join('، ')}>
-        {TEMPERATURES.filter((t) => counts[t.key]).map((t) => (
-          <span key={t.key} style={{ width: `${(counts[t.key] / total) * 100}%`, background: t.color }} title={`${t.label}: ${fa(counts[t.key])} (${fa(pct(counts[t.key], total))}٪)`} />
-        ))}
-      </div>
-      <div className="qviz-legend" style={{ marginTop: 12 }}>
-        {TEMPERATURES.map((t) => (
-          <span key={t.key}>
-            <i style={{ background: t.color }} />
-            {t.label} <strong style={{ color: 'var(--text)' }}>{fa(counts[t.key])}</strong> ({fa(pct(counts[t.key], total))}٪)
-          </span>
-        ))}
-      </div>
-    </>
-  )
-}
-
 export default function QuestionnaireCharts({ refreshKey }) {
   const [days, setDays] = useState(30)
   const [stats, setStats] = useState(null)
@@ -212,13 +183,6 @@ export default function QuestionnaireCharts({ refreshKey }) {
       </Panel>
 
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
-        <Panel
-          title="دمای سرنخ‌ها"
-          sub={`از ${fa(stats.status.COMPLETED)} پرسشنامهٔ تکمیل‌شده · میانگین امتیاز کل ${fa(stats.averages.combined)}، آموزشی ${fa(stats.averages.education)}، فروش ${fa(stats.averages.sales)}`}
-        >
-          <TemperatureSplit counts={stats.temperature} />
-        </Panel>
-
         <Panel title="وضعیت پرسشنامه‌ها" sub={`از ${fa(stats.total)} پرسشنامه`}>
           <HBars total={stats.total} rows={STATUS_ROWS.map((s) => ({ ...s, count: stats.status[s.key] || 0 }))} />
         </Panel>
@@ -242,7 +206,7 @@ export default function QuestionnaireCharts({ refreshKey }) {
       </div>
 
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
-        <Panel title="توزیع امتیاز کل" sub="پرسشنامه‌های تکمیل‌شده، در بازه‌های ۱۰ امتیازی">
+        <Panel title="توزیع امتیاز کل" sub={`${fa(stats.status.COMPLETED)} پرسشنامهٔ تکمیل‌شده، در بازه‌های ۱۰ امتیازی · میانگین امتیاز کل ${fa(stats.averages.combined)}، آموزشی ${fa(stats.averages.education)}، فروش ${fa(stats.averages.sales)}`}>
           <Columns
             height={150}
             buckets={stats.scoreBins}

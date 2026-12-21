@@ -1,34 +1,34 @@
 import { sendLeadToCrm } from './crm.js'
 import { visitorJourney } from './visitor-journey.js'
-import { QUESTIONS, TEMPERATURE_LABELS, answerSummary, answerText, questionnaireSnapshot, scoringModelName } from '../lib/questionnaire.js'
+import { QUESTIONS, answerSummary, answerText, questionnaireSnapshot, scoringModelName } from '../lib/questionnaire.js'
 
 const keyOf = (id) => String(id)
 const pick = (answers, id) => answerText(QUESTIONS.find((q) => q.id === id) || { options: [], type: 'single' }, answers?.[keyOf(id)])
 
 /**
  * The score fields of one submission as the CRM keeps them on the lead, with the full
- * snapshot (the CRM reads the temperature from the snapshot first). Sent with the lead,
- * and alone by services/lead-recompute.js when the scores are worked out again.
+ * snapshot. Sent with the lead, and alone by services/lead-recompute.js when the scores
+ * are worked out again.
+ *
+ * The questionnaire gives scores, not a temperature: the lead's «دمای لید»
+ * (`lead_temperature`) is the site's lead temperature, `leadTemperature` here
+ * (lib/lead-score.js leadTemperatureValues), which the questionnaire's score is one
+ * signal of. Without it the lead's temperature is left as it is.
  */
-export function questionnaireScoreValues(submission) {
+export function questionnaireScoreValues(submission, leadTemperature = null) {
   const answers = submission.answers && typeof submission.answers === 'object' ? submission.answers : {}
-  const completed = submission.status === 'COMPLETED'
-  const temperatureLabel = submission.temperature ? TEMPERATURE_LABELS[submission.temperature] || submission.temperature : ''
   return {
     education_score: submission.educationScore ?? 0,
     correct_count: submission.correctCount ?? 0,
     sales_score: submission.salesScore ?? 0,
     combined_score: submission.combinedScore ?? 0,
-    lead_temperature: completed ? submission.temperature || '' : 'INCOMPLETE',
-    lead_temperature_label: completed ? temperatureLabel : 'ناتمام',
+    ...(leadTemperature || {}),
     scoring_model: submission.scoringModel || scoringModelName(),
     questionnaire_snapshot: questionnaireSnapshot(answers, {
       correctCount: submission.correctCount,
       educationScore: submission.educationScore,
       salesScore: submission.salesScore,
       combinedScore: submission.combinedScore,
-      temperature: submission.temperature,
-      temperatureLabel,
     }, submission),
   }
 }
@@ -38,14 +38,13 @@ export function questionnaireScoreValues(submission) {
  * message carries the qualification summary; structured details are also sent
  * in customValues so sales can filter or report on them inside the CRM.
  */
-export async function sendQuestionnaireLeadToCrm(submission) {
+export async function sendQuestionnaireLeadToCrm(submission, leadTemperature = null) {
   const answers = submission.answers && typeof submission.answers === 'object' ? submission.answers : {}
   const completed = submission.status === 'COMPLETED'
   const answeredCount = submission.answeredCount ?? answerSummary(answers).length
-  const temperatureLabel = submission.temperature ? TEMPERATURE_LABELS[submission.temperature] || submission.temperature : ''
   const statusLabel = completed ? 'تکمیل‌شده' : 'ترک ناقص'
   const scoreLine = completed
-    ? `امتیاز ترکیبی: ${submission.combinedScore ?? 0} از ۱۰۰${temperatureLabel ? ` — لید ${temperatureLabel}` : ''}`
+    ? `امتیاز ترکیبی: ${submission.combinedScore ?? 0} از ۱۰۰`
     : `امتیاز اولیه از پاسخ‌های ثبت‌شده: ${submission.combinedScore ?? 0} از ۱۰۰ (پرسشنامه ناتمام است)`
 
   const lines = [
@@ -54,6 +53,7 @@ export async function sendQuestionnaireLeadToCrm(submission) {
     `امتیاز آموزشی: ${submission.educationScore ?? 0} از ۱۰۰ (${submission.correctCount ?? 0} پاسخ صحیح از ۶)`,
     `امتیاز فروش: ${submission.salesScore ?? 0} از ۱۰۰`,
   ]
+  if (leadTemperature?.lead_temperature_label) lines.push(`دمای لید در سایت: ${leadTemperature.lead_temperature_label}`)
 
   const goal = pick(answers, 5)
   const concern = pick(answers, 6)
@@ -66,7 +66,7 @@ export async function sendQuestionnaireLeadToCrm(submission) {
 
   const answerRows = answerSummary(answers)
   const questionValues = Object.fromEntries(answerRows.map((row) => [`q${row.id}`, row.answer]))
-  const scores = questionnaireScoreValues(submission)
+  const scores = questionnaireScoreValues(submission, leadTemperature)
 
   const rawCustomValues = {
     form: 'questionnaire',

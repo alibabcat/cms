@@ -9,7 +9,7 @@
 
 import { prisma } from '../config.js'
 import { normalizeMobile } from './crm.js'
-import { leadScore } from '../lib/lead-score.js'
+import { leadScore, leadTemperatureValues } from '../lib/lead-score.js'
 import { readLeadSettings } from '../lib/lead-settings.js'
 
 const DAY_MS = 86_400_000
@@ -141,4 +141,15 @@ export async function scoredLeads({ fresh = false, now = new Date() } = {}) {
 
 export function forgetScoredLeads() {
   cache = null
+}
+
+/**
+ * The CRM's «دمای لید» values for one mobile number (lib/lead-score.js
+ * leadTemperatureValues). `fresh` scores everyone again rather than use the
+ * minute-old list: for a lead sent right after what they just did.
+ */
+export async function leadTemperatureFor(phone, { fresh = false } = {}) {
+  const mobile = normalizeMobile(phone)
+  const { rows } = await scoredLeads({ fresh })
+  return leadTemperatureValues(rows.find((r) => r.phone === mobile))
 }

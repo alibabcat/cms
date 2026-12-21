@@ -3375,3 +3375,9 @@ tr:last-child td { border-bottom: none; }
   .course-detail-hero::after { background: linear-gradient(to bottom, rgba(2, 3, 3, .55), var(--bg)); }
   [data-theme="light"] .course-detail-hero::after { background: linear-gradient(to bottom, rgba(255, 255, 255, .6), #ffffff); }
 }
+
+/* /admin/lead-scoring: the questionnaire and behaviour cards side by side on a wide screen. */
+.lead-scoring-grid { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+@media (min-width: 1100px) {
+  .lead-scoring-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

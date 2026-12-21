@@ -46,8 +46,7 @@ export const LEAD_DEFAULTS = Object.freeze({
     // Someone who paid for an order in this many days is a customer, not a lead (0: list them anyway).
     excludeBuyersDays: 60,
     // Write each person's score onto their CRM lead every half hour (services/lead-score-crm.js).
-    // Off until the CRM has its update endpoint.
-    pushToCrm: false,
+    pushToCrm: true,
   }),
 })
 

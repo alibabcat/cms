@@ -203,8 +203,8 @@ export function questionnaireSnapshot(answers, score, submission = {}) {
     sales_score: score.salesScore ?? 0,
     sales_max: score.salesMax ?? QUESTIONS.filter((question) => question.section === 'sales').reduce((total, question) => total + (Number(question.salesCap) || 0), 0),
     combined_score: score.combinedScore ?? 0,
-    lead_temperature: completed ? score.temperature || '' : 'INCOMPLETE',
-    lead_temperature_label: completed ? score.temperatureLabel || '' : 'ناتمام',
+    // No lead_temperature here: the CRM reads it from the snapshot first, and the lead's
+    // temperature is the site's (services/lead-score-crm.js), not the questionnaire's.
     questions: QUESTIONS.map((question) => {
       const value = answers[keyOf(question.id)]
       const answerIndexes = question.type === 'multi'

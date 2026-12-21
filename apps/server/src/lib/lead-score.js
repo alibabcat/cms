@@ -15,6 +15,17 @@ const tehranDay = (date) => new Date(new Date(date).getTime() + TEHRAN_OFFSET_MS
 
 export const LEAD_TEMPERATURES = { HOT: 'داغ', WARM: 'گرم', COLD: 'سرد' }
 
+/**
+ * The CRM's «دمای لید» (`lead_temperature`, `lead_temperature_label`) from a person's
+ * scored row (services/leads.js scoredLeads), or COLD for someone not on the list (no
+ * score left, or a recent buyer). The questionnaire has no temperature of its own in the
+ * CRM: its score is one of the signals that make up this one.
+ */
+export function leadTemperatureValues(row) {
+  const temperature = LEAD_TEMPERATURES[row?.temperature] ? row.temperature : 'COLD'
+  return { lead_temperature: temperature, lead_temperature_label: LEAD_TEMPERATURES[temperature] }
+}
+
 const CONTACT_CLICKS = new Set(['tel', 'whatsapp', 'telegram'])
 const COURSE_EVENTS = new Set(['course_view', 'profile_view', 'picker_view'])
 

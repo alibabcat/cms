@@ -2,6 +2,8 @@
 // sales team sees it there: site_lead_score, site_lead_temperature(_label),
 // site_lead_reasons and site_lead_scored_at. Prefixed «site_» to keep it apart from the
 // CRM's own score, which its scoring rules may still read as `custom:site_lead_score`.
+// The lead's «دمای لید» (lead_temperature, lead_temperature_label) is written from the
+// same temperature: it is the site's, not the questionnaire's.
 //
 // Runs every half hour when the setting `lead.pushToCrm` is on, through the CRM's update
 // endpoint (services/crm.js updateLeadValuesInCrm), which changes nothing else on the
@@ -10,12 +12,14 @@
 // last written is kept in the `Setting` table under PUSHED_KEY.
 
 import { prisma } from '../config.js'
-import { LEAD_TEMPERATURES } from '../lib/lead-score.js'
+import { LEAD_TEMPERATURES, leadTemperatureValues } from '../lib/lead-score.js'
 import { readLeadSettings } from '../lib/lead-settings.js'
 import { scoredLeads } from './leads.js'
 import { updateLeadValuesInCrm } from './crm.js'
 
-export const PUSHED_KEY = 'leadScoreCrmPushed'
+// A new key when what is written changes, so every lead is written once more: v2 added
+// lead_temperature.
+export const PUSHED_KEY = 'leadScoreCrmPushed2'
 export const MIN_CHANGE = 5
 
 /** The values written onto the CRM lead for one scored person. */
@@ -26,6 +30,8 @@ export function leadScoreValues(row, now = new Date()) {
     site_lead_temperature_label: LEAD_TEMPERATURES[row.temperature] || '',
     site_lead_reasons: row.reasons.map((r) => `${r.label}${r.count > 1 ? ` ×${r.count}` : ''} (+${r.points})`).join('\n'),
     site_lead_scored_at: now.toISOString(),
+    // The lead's own «دمای لید» is the site's too, not the questionnaire's.
+    ...leadTemperatureValues(row),
   }
 }
 

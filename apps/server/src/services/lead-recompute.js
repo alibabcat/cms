@@ -13,7 +13,7 @@ import { scoreAnswers, scoringModelName } from '../lib/questionnaire.js'
 import { readLeadSettings } from '../lib/lead-settings.js'
 import { updateLeadValuesInCrm, normalizeMobile } from './crm.js'
 import { questionnaireScoreValues } from './questionnaire-crm.js'
-import { forgetScoredLeads } from './leads.js'
+import { forgetScoredLeads, leadTemperatureFor } from './leads.js'
 
 const BATCH = 200
 const SCORE_FIELDS = ['correctCount', 'educationScore', 'salesScore', 'combinedScore', 'temperature']
@@ -118,11 +118,14 @@ export async function resendAllScoresToCrm() {
 export async function pushScoresToCrm(ids, scoringModel, { pauseMs = 250 } = {}) {
   job = { running: true, total: ids.length, done: 0, updated: 0, notFound: 0, failed: 0, error: '' }
   try {
+    // The lead's temperature is the site's (services/leads.js), scored once for the whole run.
+    forgetScoredLeads()
     for (const id of ids) {
       const row = await prisma.questionnaireSubmission.findUnique({ where: { id } })
       job.done += 1
       if (!row?.phone) continue
-      const result = await updateLeadValuesInCrm(row.phone, questionnaireScoreValues({ ...row, scoringModel }))
+      const leadTemperature = await leadTemperatureFor(row.phone)
+      const result = await updateLeadValuesInCrm(row.phone, questionnaireScoreValues({ ...row, scoringModel }, leadTemperature))
       if (result.ok) job.updated += 1
       else if (result.notFound) job.notFound += 1
       else if (result.missingEndpoint || result.skipped) {

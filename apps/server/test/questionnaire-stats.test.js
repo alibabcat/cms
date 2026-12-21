@@ -14,11 +14,11 @@ const rows = [
   { status: 'ABANDONED', answeredCount: 4, crmStatus: 'SKIPPED', createdAt: hoursAgo(24 * 60), completedAt: null, answers: { 1: 1 } },
 ]
 
-test('questionnaire stats count statuses, temperatures and CRM outcomes', () => {
+test('questionnaire stats count statuses and CRM outcomes, with no temperature', () => {
   const stats = questionnaireStats(rows, { days: 30, now })
   assert.equal(stats.total, 5)
   assert.deepEqual(stats.status, { COMPLETED: 3, IN_PROGRESS: 1, ABANDONED: 1 })
-  assert.deepEqual(stats.temperature, { HOT: 2, WARM: 0, LUKEWARM: 1, COLD: 0 })
+  assert.equal('temperature' in stats, false)
   assert.equal(stats.crm.SYNCED, 2)
   assert.equal(stats.crm.FAILED, 1)
   assert.deepEqual(stats.averages, { education: 83, sales: 77, combined: 80 })

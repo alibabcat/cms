@@ -9,7 +9,7 @@ import {
   FiClipboard,
   FiCheckCircle,
   FiClock,
-  FiThermometer,
+  FiTarget,
   FiAlertTriangle,
   FiSearch,
   FiInfo,
@@ -26,13 +26,6 @@ const STATUS = {
   COMPLETED: { label: 'تکمیل‌شده', cls: 'badge' },
   IN_PROGRESS: { label: 'در حال پاسخ', cls: 'badge badge-gold' },
   ABANDONED: { label: 'رهاشده', cls: 'badge badge-fail' },
-}
-
-const TEMPERATURE = {
-  HOT: { label: 'داغ', color: '#ef4444' },
-  WARM: { label: 'گرم', color: '#f59e0b' },
-  LUKEWARM: { label: 'نیمه‌گرم', color: '#eab308' },
-  COLD: { label: 'سرد', color: '#38bdf8' },
 }
 
 const CRM = {
@@ -90,15 +83,6 @@ function fa(n) {
   return n === null || n === undefined ? '—' : Number(n).toLocaleString('fa-IR')
 }
 
-function TemperatureBadge({ value }) {
-  const t = TEMPERATURE[value]
-  if (!t) return <span className="muted">—</span>
-  return (
-    <span className="badge" style={{ background: `${t.color}22`, color: t.color, borderColor: `${t.color}55`, whiteSpace: 'nowrap' }}>
-      {t.label}
-    </span>
-  )
-}
 
 function Row({ label, value, ltr = false }) {
   if (value === null || value === undefined || value === '') return null
@@ -154,13 +138,18 @@ function JourneyBox({ journey: j }) {
   )
 }
 
+/** The mean combined score of the completed questionnaires, or null when there are none. */
+function averageScore(rows) {
+  const scores = rows.filter((r) => r.status === 'COMPLETED' && Number.isFinite(r.combinedScore)).map((r) => r.combinedScore)
+  return scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null
+}
+
 export default function AdminQuestionnaires() {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [status, setStatus] = useState('all')
   const [account, setAccount] = useState('all')
-  const [temperature, setTemperature] = useState('all')
   const [lead, setLead] = useState('all')
   const [smsFilter, setSmsFilter] = useState('all')
   const [smsCfg, setSmsCfg] = useState(null) // { enabled, hasText }
@@ -275,7 +264,8 @@ export default function AdminQuestionnaires() {
     { label: 'کل پرسشنامه‌ها', value: rows ? fa(all.length) : '—', Icon: FiClipboard },
     { label: 'تکمیل‌شده', value: rows ? fa(all.filter((r) => r.status === 'COMPLETED').length) : '—', Icon: FiCheckCircle },
     { label: 'ناتمام یا رهاشده', value: rows ? fa(all.filter((r) => r.status !== 'COMPLETED').length) : '—', Icon: FiClock },
-    { label: 'سرنخ داغ', value: rows ? fa(all.filter((r) => r.status === 'COMPLETED' && r.temperature === 'HOT').length) : '—', Icon: FiThermometer },
+    // The questionnaire has a score, no temperature: a lead's temperature is the site's (/admin/leads).
+    { label: 'میانگین امتیاز کل تکمیل‌شده‌ها', value: rows ? fa(averageScore(all)) : '—', Icon: FiTarget },
     { label: 'تکمیل‌شده و بیعانه پرداخت‌کرده', value: rows ? fa(all.filter((r) => isFullyComplete(r) && r.deposit).length) : '—', Icon: FiDollarSign },
     { label: 'ارسال ناموفق به CRM', value: rows ? fa(failedCount) : '—', Icon: FiAlertTriangle },
   ]
@@ -286,16 +276,15 @@ export default function AdminQuestionnaires() {
       if (status !== 'all' && r.status !== status) return false
       if (account === 'user' && !r.userId) return false
       if (account === 'guest' && r.userId) return false
-      if (temperature !== 'all' && (r.status !== 'COMPLETED' || r.temperature !== temperature)) return false
       if (lead !== 'all' && !isFullyComplete(r)) return false
       if (lead === 'deposit' && !r.deposit) return false
       if (smsFilter !== 'all' && smsState(r) !== smsFilter) return false
       if (!needle) return true
       return [r.name, r.phone, r.email, String(r.id), ...Object.values(attributionOf(r).utm || {})].some((v) => (v || '').toLowerCase().includes(needle))
     })
-  }, [all, status, account, temperature, lead, smsFilter, q])
+  }, [all, status, account, lead, smsFilter, q])
   // The screen searches and filters on its own; this only pages what it kept.
-  const table = useTable(visible, { resetKey: [status, account, temperature, lead, smsFilter, q].join('|') })
+  const table = useTable(visible, { resetKey: [status, account, lead, smsFilter, q].join('|') })
 
   return (
     <>
@@ -378,17 +367,6 @@ export default function AdminQuestionnaires() {
         </div>
         <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <select
-            value={temperature}
-            onChange={(e) => setTemperature(e.target.value)}
-            className="btn btn-outline btn-sm"
-            aria-label="فیلتر وضعیت سرنخ"
-          >
-            <option value="all">همه دماها</option>
-            {Object.entries(TEMPERATURE).map(([key, t]) => (
-              <option key={key} value={key}>{t.label}</option>
-            ))}
-          </select>
-          <select
             value={smsFilter}
             onChange={(e) => setSmsFilter(e.target.value)}
             className="btn btn-outline btn-sm"
@@ -431,7 +409,6 @@ export default function AdminQuestionnaires() {
               <th>امتیاز آموزشی</th>
               <th>امتیاز فروش</th>
               <th>امتیاز کل</th>
-              <th>دمای سرنخ</th>
               <th>بیعانه</th>
               <th>پیامک</th>
               <th>CRM</th>
@@ -467,7 +444,6 @@ export default function AdminQuestionnaires() {
                   <td>{fa(r.educationScore)}</td>
                   <td>{fa(r.salesScore)}</td>
                   <td><strong>{fa(r.combinedScore)}</strong></td>
-                  <td>{r.status === 'COMPLETED' ? <TemperatureBadge value={r.temperature} /> : <span className="muted">ناتمام</span>}</td>
                   <td>
                     {r.deposit ? (
                       <span className="badge" style={{ whiteSpace: 'nowrap' }} title={`${r.deposit.title} — سفارش #${fa(r.deposit.orderId)} — ${faDateTime(r.deposit.paidAt)}`}>
@@ -601,9 +577,6 @@ export default function AdminQuestionnaires() {
                 <Row label="پیشرفت" value={detail.progress !== undefined ? `${fa(detail.progress)}٪ (${fa(detail.answeredCount)} پاسخ)` : ''} />
                 <Row label="پاسخ صحیح آزمون" value={detail.correctCount === null || detail.correctCount === undefined ? '' : `${fa(detail.correctCount)} از ۶`} />
                 <Row label="امتیاز آموزشی / فروش / کل" value={detail.combinedScore === null || detail.combinedScore === undefined ? '' : `${fa(detail.educationScore)} / ${fa(detail.salesScore)} / ${fa(detail.combinedScore)}`} />
-                {detail.status === 'COMPLETED' && (
-                  <div className="row-between"><span className="muted">دمای سرنخ:</span><TemperatureBadge value={detail.temperature} /></div>
-                )}
                 <Row label="شروع" value={faDateTime(detail.createdAt)} />
                 <Row label="تکمیل" value={detail.completedAt ? faDateTime(detail.completedAt) : ''} />
                 <Row label="رهاشده" value={detail.abandonedAt ? faDateTime(detail.abandonedAt) : ''} />

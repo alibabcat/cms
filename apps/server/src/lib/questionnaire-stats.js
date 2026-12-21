@@ -1,7 +1,6 @@
 import { QUESTIONS, QUESTION_COUNT } from './questionnaire.js'
 
 const DAY_MS = 86_400_000
-const TEMPERATURES = ['HOT', 'WARM', 'LUKEWARM', 'COLD']
 const STATUSES = ['COMPLETED', 'IN_PROGRESS', 'ABANDONED']
 const CRM_STATUSES = ['SYNCED', 'PENDING', 'SKIPPED', 'FAILED', 'INVALID']
 
@@ -49,9 +48,9 @@ function average(values) {
 
 /**
  * What the admin charts show, from every submission row (id, status,
- * answeredCount, scores, temperature, crmStatus, attribution, dates and answers):
- * a daily trend of the last `days` days, how leads split by status,
- * temperature and CRM outcome, the combined-score distribution, the question
+ * answeredCount, scores, crmStatus, attribution, dates and answers):
+ * a daily trend of the last `days` days, how leads split by status and CRM
+ * outcome, the combined-score distribution, the question
  * where unfinished questionnaires stopped, and how each question was answered.
  */
 export function questionnaireStats(rows, { days = 30, now = new Date() } = {}) {
@@ -116,7 +115,6 @@ export function questionnaireStats(rows, { days = 30, now = new Date() } = {}) {
     total: rows.length,
     days,
     status: countBy(rows, STATUSES, (row) => row.status),
-    temperature: countBy(completed, TEMPERATURES, (row) => row.temperature),
     crm: countBy(rows, CRM_STATUSES, (row) => row.crmStatus),
     sources: sourceBreakdown(rows),
     averages: {

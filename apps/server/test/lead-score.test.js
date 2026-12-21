@@ -6,7 +6,7 @@ process.env.CRM_API_KEY = 'crm-key'
 const { test } = await import('node:test')
 const assert = (await import('node:assert/strict')).default
 const { cleanLeadSettings, LEAD_DEFAULTS } = await import('../src/lib/lead-settings.js')
-const { leadScore, collectSignals, isConsultMessage } = await import('../src/lib/lead-score.js')
+const { leadScore, collectSignals, isConsultMessage, leadTemperatureValues } = await import('../src/lib/lead-score.js')
 const { scoreAnswers, scoringModelName, temperatureOf } = await import('../src/lib/questionnaire.js')
 const { rescore, crmHeldIds } = await import('../src/services/lead-recompute.js')
 const { planPush, MIN_CHANGE } = await import('../src/services/lead-score-crm.js')
@@ -118,10 +118,12 @@ test('recompute: each number corrects only the questionnaire its CRM lead shows'
   assert.deepEqual([...held].sort(), [2, 4])
 })
 
-test('questionnaire score values carry the temperature in the snapshot too', () => {
-  const v = questionnaireScoreValues({ id: 7, status: 'COMPLETED', answers: {}, educationScore: 0, salesScore: 100, combinedScore: 80, correctCount: 0, temperature: 'HOT', scoringModel: 'education20-sales80' })
-  assert.equal(v.lead_temperature, 'HOT')
-  assert.equal(v.questionnaire_snapshot.lead_temperature, 'HOT')
+test('questionnaire score values: the site\'s lead temperature, never the questionnaire\'s', () => {
+  const v = questionnaireScoreValues({ id: 7, status: 'COMPLETED', answers: {}, educationScore: 0, salesScore: 100, combinedScore: 80, correctCount: 0, temperature: 'HOT', scoringModel: 'education20-sales80' }, leadTemperatureValues(null))
+  assert.equal(v.lead_temperature, 'COLD')
+  assert.equal(v.lead_temperature_label, 'سرد')
+  assert.equal('lead_temperature' in v.questionnaire_snapshot, false)
+  assert.equal('lead_temperature' in questionnaireScoreValues({ id: 7, status: 'COMPLETED', answers: {} }), false)
   assert.equal(v.scoring_model, 'education20-sales80')
   assert.equal(v.questionnaire_snapshot.scoring_model, 'education20-sales80')
   assert.equal('message' in v, false)
@@ -166,4 +168,8 @@ test('lead score push: only new, re-tempered or moved scores, and a zero for who
   const fresh = plan.find((p) => p.phone === '09120000005')
   assert.equal(fresh.values.site_lead_temperature_label, 'سرد')
   assert.equal(fresh.values.site_lead_reasons, 'درخواست مشاوره ×2 (+20)')
+  // The lead's «دمای لید» goes with it, and falls to cold with the score.
+  assert.equal(plan.find((p) => p.phone === '09120000003').values.lead_temperature, 'WARM')
+  assert.equal(fresh.values.lead_temperature_label, 'سرد')
+  assert.equal(zero.values.lead_temperature, 'COLD')
 })

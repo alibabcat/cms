@@ -14,8 +14,6 @@ const TEMPERATURE = {
   WARM: { label: 'گرم', color: '#f59e0b' },
   COLD: { label: 'سرد', color: '#38bdf8' },
 }
-// The questionnaire's own temperature, which has a fourth step.
-const Q_TEMPERATURE = { ...TEMPERATURE, LUKEWARM: { label: 'نیمه‌گرم', color: '#eab308' } }
 
 const fa = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('fa-IR'))
 
@@ -175,10 +173,11 @@ export default function AdminLeads() {
                 </td>
                 <td>
                   {r.questionnaire ? (
-                    <>
-                      <Badge value={r.questionnaire.temperature} map={Q_TEMPERATURE} />
-                      <div className="muted" style={{ fontSize: 12 }}>امتیاز {fa(r.questionnaire.combinedScore)}{r.questionnaire.status !== 'COMPLETED' ? ' · ناتمام' : ''}</div>
-                    </>
+                    // A score only: the questionnaire is one signal of the lead's temperature, not a temperature of its own.
+                    <div style={{ fontSize: 13 }}>
+                      امتیاز <strong>{fa(r.questionnaire.combinedScore)}</strong>
+                      {r.questionnaire.status !== 'COMPLETED' ? <span className="muted"> · ناتمام</span> : null}
+                    </div>
                   ) : <span className="muted">—</span>}
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>{ago(r.lastActivity)}</td>

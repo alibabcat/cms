@@ -2,6 +2,7 @@ import { prisma } from '../config.js'
 import { sendQuestionnaireLeadToCrm } from './questionnaire-crm.js'
 import { scoreAnswers, scoringModelName } from '../lib/questionnaire.js'
 import { readLeadSettings } from '../lib/lead-settings.js'
+import { leadTemperatureFor } from './leads.js'
 
 const STALE_AFTER_MS = 15 * 60_000
 
@@ -17,9 +18,11 @@ function errorText(error) {
 
 /**
  * Send one submission to the CRM and record the outcome on the local row. `model` is the
- * questionnaire's scoring (lib/lead-settings.js), read when not given.
+ * questionnaire's scoring (lib/lead-settings.js), read when not given. The lead's
+ * temperature is the site's (services/leads.js), worked out fresh unless `freshLead` is
+ * false: the 5-minute sweep makes do with the minute-old list.
  */
-export async function syncQuestionnaireLead(submission, model) {
+export async function syncQuestionnaireLead(submission, model, { freshLead = true } = {}) {
   try {
     // Progress rows deliberately do not score themselves on every keystroke;
     // scoring happens when a lead is sent. Recompute here so a stale partial
@@ -35,7 +38,9 @@ export async function syncQuestionnaireLead(submission, model) {
       combinedScore: computed.combinedScore,
       temperature: computed.temperature,
     }
-    const crm = await sendQuestionnaireLeadToCrm(scoredSubmission)
+    // Without it the lead goes anyway, its temperature left to the half-hourly push.
+    const leadTemperature = await leadTemperatureFor(submission.phone, { fresh: freshLead }).catch(() => null)
+    const crm = await sendQuestionnaireLeadToCrm(scoredSubmission, leadTemperature)
     // The CRM contract says 4xx answers are permanent input/auth problems and
     // must not be retried; only network failures and 5xx answers stay eligible.
     const permanent = !crm?.ok && Number.isInteger(crm?.status) && crm.status >= 400 && crm.status < 500
@@ -107,7 +112,7 @@ async function sweepQuestionnaireLeads(now) {
   let sent = 0
   let failed = 0
   for (const submission of due) {
-    const result = await syncQuestionnaireLead(submission, scoring)
+    const result = await syncQuestionnaireLead(submission, scoring, { freshLead: false })
     if (result.ok) sent += 1
     else failed += 1
   }

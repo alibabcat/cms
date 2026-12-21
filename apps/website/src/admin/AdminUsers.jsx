@@ -19,14 +19,12 @@ import {
   FiCheckCircle,
 } from 'react-icons/fi'
 
-const TEMPERATURE = { HOT: 'داغ', WARM: 'گرم', LUKEWARM: 'نیمه‌گرم', COLD: 'سرد' }
-
 // The newest questionnaire this user filled while signed in (guests' ones are
 // on the questionnaires page only), linking to its answers there.
 function QuestionnaireCell({ value }) {
   if (!value) return <span className="muted">—</span>
   const label = value.status === 'COMPLETED'
-    ? `${TEMPERATURE[value.temperature] || '—'} · ${Number(value.combinedScore ?? 0).toLocaleString('fa-IR')}`
+    ? `امتیاز ${Number(value.combinedScore ?? 0).toLocaleString('fa-IR')}`
     : value.status === 'ABANDONED'
       ? 'رهاشده'
       : `ناتمام ${Number(value.progress || 0).toLocaleString('fa-IR')}٪`
@@ -133,7 +131,7 @@ export default function AdminUsers() {
       'شناسه', 'نام', 'موبایل', 'ایمیل', 'تاریخ ثبت‌نام',
       'نام پدر', 'کد ملی', 'تاریخ تولد', 'استان', 'شهر', 'آدرس',
       'خرید موفق', 'مجموع پرداختی (تومان)', 'آخرین خرید', 'خریدها',
-      'وضعیت پرسشنامه', 'امتیاز پرسشنامه', 'دمای سرنخ',
+      'وضعیت پرسشنامه', 'امتیاز پرسشنامه',
     ]
     const csvRows = rows.map((u) => [
       u.id,
@@ -153,7 +151,6 @@ export default function AdminUsers() {
       u.courses.join('، '),
       u.questionnaire?.status || '',
       u.questionnaire?.combinedScore ?? '',
-      u.questionnaire?.status === 'COMPLETED' ? TEMPERATURE[u.questionnaire.temperature] || '' : '',
     ])
     // A leading =, +, -, or @ is escaped with a `'` so Excel treats the
     // cell as text instead of a formula (CSV/formula injection).

@@ -103,7 +103,7 @@ test('questionnaire CRM lead carries scores and structured answer details', asyn
     salesScore: 70,
     combinedScore: 44,
     temperature: 'LUKEWARM',
-  })
+  }, { lead_temperature: 'HOT', lead_temperature_label: 'داغ' })
 
   assert.equal(res.ok, true)
   assert.equal(sent.body.mobile, '09123456789')
@@ -115,7 +115,11 @@ test('questionnaire CRM lead carries scores and structured answer details', asyn
   assert.equal(sent.body.customValues.education_score, 17)
   assert.equal(sent.body.customValues.sales_score, 70)
   assert.equal(sent.body.customValues.combined_score, 44)
-  assert.equal(sent.body.customValues.lead_temperature, 'LUKEWARM')
+  // «دمای لید» is the site's lead temperature; the questionnaire's own never reaches the CRM.
+  assert.equal(sent.body.customValues.lead_temperature, 'HOT')
+  assert.equal(sent.body.customValues.lead_temperature_label, 'داغ')
+  assert.equal('lead_temperature' in sent.body.customValues.questionnaire_snapshot, false)
+  assert.match(sent.body.customValues.message, /دمای لید در سایت: داغ/)
   assert.equal(sent.body.customValues.goal, 'ایجاد درآمد دوم')
   assert.equal(sent.body.customValues.q9, 'بررسی علت زیان و پایبندی به برنامه')
 
@@ -163,12 +167,13 @@ test('incomplete questionnaire CRM lead is marked partial and does not erase emp
   })
 
   assert.equal(sent.body.customValues.completion_status, 'incomplete')
-  assert.equal(sent.body.customValues.lead_temperature, 'INCOMPLETE')
+  // No site temperature given: the lead's temperature is left as it is.
+  assert.equal('lead_temperature' in sent.body.customValues, false)
   assert.equal(sent.body.customValues.q17, 'همین حالا')
   assert.equal('goal' in sent.body.customValues, false)
   const snapshot = sent.body.customValues.questionnaire_snapshot
   assert.equal(snapshot.completion_status, 'incomplete')
-  assert.equal(snapshot.lead_temperature, 'INCOMPLETE')
+  assert.equal('lead_temperature' in snapshot, false)
   assert.equal(snapshot.questions.find((question) => question.id === 17).answer, 'همین حالا')
   assert.equal(snapshot.questions.find((question) => question.id === 1).answer, null)
   assert.equal(snapshot.questions.find((question) => question.id === 9).earned_score, null)
