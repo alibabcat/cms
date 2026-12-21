@@ -66,13 +66,67 @@ function loadAnimation(url) {
   return animations.get(url)
 }
 
+const u24 = (b, at) => b[at] | (b[at + 1] << 8) | (b[at + 2] << 16)
+const u32 = (b, at) => (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0
+
+/**
+ * An animated WebP without the trailing frames that would leave the picture broken when it
+ * is held: a last frame drawn right after one that clears its own area (dispose flag) and
+ * that does not cover that area again. Looping, such a frame flashes by in a few ms; held,
+ * it is all that is left (a teacher's animation exported with a stray patch as its last
+ * frame showed only a black blob). The RIFF size is rewritten to match.
+ */
+export function trimBrokenEnd(bytes) {
+  const frames = []
+  let at = 12
+  while (at + 8 <= bytes.length) {
+    const size = u32(bytes, at + 4)
+    const end = at + 8 + size + (size & 1)
+    if (ascii(bytes, at, 4) === 'ANMF' && at + 24 <= bytes.length) {
+      const d = at + 8
+      frames.push({
+        at,
+        end,
+        x: u24(bytes, d) * 2,
+        y: u24(bytes, d + 3) * 2,
+        w: u24(bytes, d + 6) + 1,
+        h: u24(bytes, d + 9) + 1,
+        dispose: (bytes[d + 15] & 1) === 1,
+      })
+    }
+    at = end
+  }
+  let keep = frames.length
+  while (keep >= 2) {
+    const last = frames[keep - 1]
+    const before = frames[keep - 2]
+    const covers = last.x <= before.x && last.y <= before.y && last.x + last.w >= before.x + before.w && last.y + last.h >= before.y + before.h
+    if (!before.dispose || covers) break
+    keep--
+  }
+  if (keep === frames.length) return bytes
+  const cut = frames[keep].at
+  // Trailing chunks after the frames (EXIF, XMP) are kept.
+  const tail = bytes.subarray(frames[frames.length - 1].end)
+  const out = new Uint8Array(cut + tail.length)
+  out.set(bytes.subarray(0, cut))
+  out.set(tail, cut)
+  const riff = out.length - 8
+  out[4] = riff & 0xff
+  out[5] = (riff >> 8) & 0xff
+  out[6] = (riff >> 16) & 0xff
+  out[7] = (riff >>> 24) & 0xff
+  return out
+}
+
 /**
  * The animation's bytes, made to play once and stop on the last frame: an animated WebP's
- * loop count (ANIM chunk, 2 bytes after its background colour) set to 1, a GIF's
- * NETSCAPE2.0 looping block taken out. Anything else comes back unchanged.
+ * loop count (ANIM chunk, 2 bytes after its background colour) set to 1, without a broken
+ * last frame (trimBrokenEnd), a GIF's NETSCAPE2.0 looping block taken out. Anything else
+ * comes back unchanged.
  */
 export function playOnce(bytes) {
-  const out = bytes.slice()
+  const out = isWebp(bytes) ? trimBrokenEnd(bytes).slice() : bytes.slice()
   if (isWebp(out)) {
     let at = 12
     while (at + 8 <= out.length) {
