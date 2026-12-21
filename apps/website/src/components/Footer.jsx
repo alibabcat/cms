@@ -16,15 +16,20 @@ import {
 } from 'react-icons/fi'
 import VpnGuardModal from './VpnGuardModal.jsx'
 
-export default function Footer() {
+// The badges' pages come from /admin/settings (enamadUrl, zibalTrustUrl), passed in by
+// the server layouts; the client error page has no settings and keeps these defaults.
+const DEFAULT_ENAMAD_URL = process.env.NEXT_PUBLIC_ENAMAD_URL || 'https://trustseal.enamad.ir'
+const DEFAULT_ZIBAL_TRUST_URL = process.env.NEXT_PUBLIC_ZIBAL_TRUST_URL || 'https://zibal.ir/trust'
+
+export default function Footer({ enamadUrl, zibalTrustUrl } = {}) {
   const [vpnModal, setVpnModal] = useState({
     isOpen: false,
     targetUrl: '',
     targetTitle: '',
   })
 
-  const ENAMAD_URL = process.env.NEXT_PUBLIC_ENAMAD_URL || 'https://trustseal.enamad.ir'
-  const ZIBAL_TRUST_URL = process.env.NEXT_PUBLIC_ZIBAL_TRUST_URL || 'https://zibal.ir/trust'
+  const ENAMAD_URL = enamadUrl || DEFAULT_ENAMAD_URL
+  const ZIBAL_TRUST_URL = zibalTrustUrl || DEFAULT_ZIBAL_TRUST_URL
 
   function handleOpenTrustBadge(targetUrl, targetTitle) {
     setVpnModal({

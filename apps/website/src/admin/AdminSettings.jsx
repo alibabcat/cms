@@ -427,6 +427,29 @@ export default function AdminSettings() {
             </p>
           </div>
 
+          <h3 style={{ margin: '24px 0 8px', fontSize: 16, color: 'var(--gold)' }}>نمادهای اعتماد در فوتر سایت</h3>
+          <p className="muted" style={{ fontSize: 13, marginBottom: 14, lineHeight: 1.9 }}>
+            صفحه‌ای که با کلیک روی نماد اینماد و نماد زیبال در فوتر سایت باز می‌شود. خالی بماند، نشانی پیش‌فرض به کار می‌رود. تغییر تا چند دقیقه بعد در سایت دیده می‌شود.
+          </p>
+          <div className="field">
+            <label>لینک اینماد</label>
+            <Input
+              dir="ltr"
+              value={settings.enamadUrl || ''}
+              onChange={(e) => setSettings({ ...settings, enamadUrl: e.target.value })}
+              placeholder="https://trustseal.enamad.ir/?id=...&Code=..."
+            />
+          </div>
+          <div className="field">
+            <label>لینک نماد زیبال</label>
+            <Input
+              dir="ltr"
+              value={settings.zibalTrustUrl || ''}
+              onChange={(e) => setSettings({ ...settings, zibalTrustUrl: e.target.value })}
+              placeholder="https://zibal.ir/trust/..."
+            />
+          </div>
+
           <button className="btn btn-gold" disabled={saving}>
             <FiCheck /> {saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات'}
           </button>

@@ -8,6 +8,19 @@ import { audit } from '../lib/audit.js'
 
 const router = Router()
 
+const TRUST_URL_KEYS = ['enamadUrl', 'zibalTrustUrl']
+
+/** An http(s) address, or empty (the footer then falls back to its default). */
+function cleanTrustUrl(input) {
+  const value = String(input ?? '').trim()
+  if (!value) return { value: '' }
+  try {
+    const url = new URL(value)
+    if (url.protocol === 'https:' || url.protocol === 'http:') return { value: url.href }
+  } catch {}
+  return { error: 'نشانی نماد اعتماد باید با https:// شروع شود' }
+}
+
 // Public settings exposed to client
 const PUBLIC_KEYS = [
   'siteName',
@@ -24,6 +37,8 @@ const PUBLIC_KEYS = [
   'whatsapp',
   // «الان وقتشه» picker texts, effects, order and FAQs (lib/picker-settings.js).
   PICKER_KEY,
+  // The footer's trust badges: the pages the اینماد and زیبال badges open.
+  ...TRUST_URL_KEYS,
 ]
 
 router.get('/', async (req, res) => {
@@ -62,6 +77,12 @@ router.put('/', authRequired, adminOnly, async (req, res) => {
   // So is the links page's.
   const cleaners = { [PICKER_KEY]: cleanPickerSettings, [LINKS_PAGE_KEY]: cleanLinksPage }
   for (const entry of entries) {
+    if (TRUST_URL_KEYS.includes(entry[0])) {
+      const { value, error } = cleanTrustUrl(entry[1])
+      if (error) return res.status(400).json({ message: error })
+      entry[1] = value
+      continue
+    }
     if (!cleaners[entry[0]]) continue
     const { value, error } = cleaners[entry[0]](entry[1])
     if (error) return res.status(400).json({ message: error })
