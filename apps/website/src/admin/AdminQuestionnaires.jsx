@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api.js'
+import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { Input } from '@/components/ui/input'
 import QuestionnaireCharts from './QuestionnaireCharts.jsx'
 import {
@@ -16,6 +17,9 @@ import {
   FiRefreshCw,
   FiUser,
   FiCheck,
+  FiDollarSign,
+  FiSend,
+  FiMessageSquare,
 } from 'react-icons/fi'
 
 const STATUS = {
@@ -57,6 +61,25 @@ const ACCOUNT_FILTERS = [
   { key: 'user', label: 'کاربران واردشده' },
   { key: 'guest', label: 'مهمان' },
 ]
+
+// Who finished the questionnaire with a name and phone, and of those, who paid a بیعانه
+// (the server's `deposit`: a paid course deposit found by account or phone).
+const LEAD_FILTERS = [
+  { key: 'all', label: 'همه' },
+  { key: 'complete', label: 'تکمیل ۱۰۰٪ با نام و موبایل' },
+  { key: 'deposit', label: 'تکمیل ۱۰۰٪ + بیعانه' },
+]
+
+// The completion SMS per row: sent (the gateway took it), failed, or not sent (sending was
+// off then, or the row is not completed). Delivery to the phone is not known here.
+const smsState = (r) => (r.smsSentAt ? 'sent' : r.smsError ? 'failed' : 'none')
+const SMS = {
+  sent: { label: 'ارسال شد', cls: 'badge' },
+  failed: { label: 'ناموفق', cls: 'badge badge-fail' },
+  none: { label: 'ارسال نشده', cls: 'badge badge-gold' },
+}
+
+const isFullyComplete = (r) => r.status === 'COMPLETED' && r.progress === 100 && Boolean(r.name?.trim()) && Boolean(r.phone)
 
 function faDateTime(value) {
   if (!value) return '—'
@@ -138,6 +161,10 @@ export default function AdminQuestionnaires() {
   const [status, setStatus] = useState('all')
   const [account, setAccount] = useState('all')
   const [temperature, setTemperature] = useState('all')
+  const [lead, setLead] = useState('all')
+  const [smsFilter, setSmsFilter] = useState('all')
+  const [smsCfg, setSmsCfg] = useState(null) // { enabled, hasText }
+  const [smsBusy, setSmsBusy] = useState(null) // 'toggle', or a row id being sent
   const [q, setQ] = useState('')
   const [detail, setDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -150,6 +177,7 @@ export default function AdminQuestionnaires() {
 
   useEffect(() => {
     load()
+    api.get('/questionnaire/admin/sms-settings').then(setSmsCfg).catch(() => {})
     // /admin/questionnaires?open=12 — the users page links straight to a submission.
     const open = Number(new URLSearchParams(window.location.search).get('open'))
     if (Number.isInteger(open) && open > 0) openDetail(open)
@@ -168,7 +196,8 @@ export default function AdminQuestionnaires() {
   }
 
   function replaceRow(updated) {
-    setRows((prev) => prev && prev.map((r) => (r.id === updated.id ? updated : r)))
+    // A resend answers without `deposit`; the row keeps the one it was loaded with.
+    setRows((prev) => prev && prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)))
     setDetail((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev))
   }
 
@@ -185,6 +214,43 @@ export default function AdminQuestionnaires() {
       setError(e.message)
     }
     setResending(null)
+  }
+
+  async function toggleSms() {
+    const enabled = !smsCfg?.enabled
+    if (!window.confirm(enabled ? 'ارسال خودکار پیامک به هر کسی که پرسشنامه را کامل کند روشن شود؟' : 'ارسال خودکار پیامک پرسشنامه خاموش شود؟')) return
+    setSmsBusy('toggle')
+    setNotice('')
+    setError('')
+    try {
+      setSmsCfg(await api.put('/questionnaire/admin/sms-settings', { enabled }))
+      setNotice(enabled ? 'ارسال خودکار پیامک روشن شد.' : 'ارسال خودکار پیامک خاموش شد.')
+    } catch (e) {
+      setError(e.message)
+    }
+    setSmsBusy(null)
+  }
+
+  // A first send, or (`again`) a resend to someone who already has it.
+  async function sendSms(r, again = false) {
+    const who = `${r.name || 'این شخص'} (${r.phone})`
+    const question = again
+      ? `پیامک قبلاً ${fa(r.smsCount || 1)} بار برای ${who} ارسال شده است (آخرین بار ${faDateTime(r.smsSentAt)}). دوباره ارسال شود؟`
+      : `پیامک پرسشنامه به ${who} ارسال شود؟`
+    if (!window.confirm(question)) return
+    setSmsBusy(r.id)
+    setNotice('')
+    setError('')
+    try {
+      const res = await api.post(`/questionnaire/admin/${r.id}/sms`, again ? { again: true } : {})
+      if (res.submission) replaceRow(res.submission)
+      setNotice(again ? `پیامک برای پرسشنامه #${fa(r.id)} دوباره ارسال شد.` : `پیامک برای پرسشنامه #${fa(r.id)} ارسال شد.`)
+    } catch (e) {
+      setError(e.message)
+      // A failed send is recorded on the row; show it.
+      load()
+    }
+    setSmsBusy(null)
   }
 
   async function resendFailed() {
@@ -210,6 +276,7 @@ export default function AdminQuestionnaires() {
     { label: 'تکمیل‌شده', value: rows ? fa(all.filter((r) => r.status === 'COMPLETED').length) : '—', Icon: FiCheckCircle },
     { label: 'ناتمام یا رهاشده', value: rows ? fa(all.filter((r) => r.status !== 'COMPLETED').length) : '—', Icon: FiClock },
     { label: 'سرنخ داغ', value: rows ? fa(all.filter((r) => r.status === 'COMPLETED' && r.temperature === 'HOT').length) : '—', Icon: FiThermometer },
+    { label: 'تکمیل‌شده و بیعانه پرداخت‌کرده', value: rows ? fa(all.filter((r) => isFullyComplete(r) && r.deposit).length) : '—', Icon: FiDollarSign },
     { label: 'ارسال ناموفق به CRM', value: rows ? fa(failedCount) : '—', Icon: FiAlertTriangle },
   ]
 
@@ -220,10 +287,15 @@ export default function AdminQuestionnaires() {
       if (account === 'user' && !r.userId) return false
       if (account === 'guest' && r.userId) return false
       if (temperature !== 'all' && (r.status !== 'COMPLETED' || r.temperature !== temperature)) return false
+      if (lead !== 'all' && !isFullyComplete(r)) return false
+      if (lead === 'deposit' && !r.deposit) return false
+      if (smsFilter !== 'all' && smsState(r) !== smsFilter) return false
       if (!needle) return true
       return [r.name, r.phone, r.email, String(r.id), ...Object.values(attributionOf(r).utm || {})].some((v) => (v || '').toLowerCase().includes(needle))
     })
-  }, [all, status, account, temperature, q])
+  }, [all, status, account, temperature, lead, smsFilter, q])
+  // The screen searches and filters on its own; this only pages what it kept.
+  const table = useTable(visible, { resetKey: [status, account, temperature, lead, smsFilter, q].join('|') })
 
   return (
     <>
@@ -244,6 +316,30 @@ export default function AdminQuestionnaires() {
       </div>
 
       <QuestionnaireCharts refreshKey={chartsKey} />
+
+      {smsCfg && (
+        <div className="card mb-2 row-between" style={{ flexWrap: 'wrap', gap: 12, textAlign: 'start' }}>
+          <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+            <FiMessageSquare className="muted" />
+            <span>پیامک خودکار پس از تکمیل پرسشنامه:</span>
+            <span className={smsCfg.enabled ? 'badge' : 'badge badge-fail'}>{smsCfg.enabled ? 'روشن' : 'خاموش'}</span>
+            {!smsCfg.hasText && <span className="muted" style={{ fontSize: 12.5 }}>متن پیامک در تنظیمات ← پیامک پرسشنامه وارد نشده است</span>}
+          </div>
+          <div className="row" style={{ gap: 12, alignItems: 'center', fontSize: 13 }}>
+            <span className="muted">
+              ارسال شد {fa(all.filter((r) => smsState(r) === 'sent').length)} · ناموفق {fa(all.filter((r) => smsState(r) === 'failed').length)}
+            </span>
+            <button
+              type="button"
+              className={`btn btn-sm ${smsCfg.enabled ? 'btn-outline' : 'btn-gold'}`}
+              disabled={smsBusy !== null || (!smsCfg.enabled && !smsCfg.hasText)}
+              onClick={toggleSms}
+            >
+              {smsBusy === 'toggle' ? 'در حال ذخیره...' : smsCfg.enabled ? 'خاموش کردن' : 'روشن کردن'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="row-between mb-2" style={{ flexWrap: 'wrap', gap: 12 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -268,6 +364,17 @@ export default function AdminQuestionnaires() {
               {f.label}
             </button>
           ))}
+          <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--border)' }} />
+          {LEAD_FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setLead(f.key)}
+              className={`btn btn-sm ${lead === f.key ? 'btn-gold' : 'btn-outline'}`}
+            >
+              {f.label}
+            </button>
+          ))}
         </div>
         <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <select
@@ -279,6 +386,17 @@ export default function AdminQuestionnaires() {
             <option value="all">همه دماها</option>
             {Object.entries(TEMPERATURE).map(([key, t]) => (
               <option key={key} value={key}>{t.label}</option>
+            ))}
+          </select>
+          <select
+            value={smsFilter}
+            onChange={(e) => setSmsFilter(e.target.value)}
+            className="btn btn-outline btn-sm"
+            aria-label="فیلتر پیامک"
+          >
+            <option value="all">پیامک: همه</option>
+            {Object.entries(SMS).map(([key, v]) => (
+              <option key={key} value={key}>پیامک: {v.label}</option>
             ))}
           </select>
           <div className="row" style={{ gap: 6, alignItems: 'center' }}>
@@ -314,6 +432,8 @@ export default function AdminQuestionnaires() {
               <th>امتیاز فروش</th>
               <th>امتیاز کل</th>
               <th>دمای سرنخ</th>
+              <th>بیعانه</th>
+              <th>پیامک</th>
               <th>CRM</th>
               <th>منبع (UTM)</th>
               <th>تاریخ</th>
@@ -321,7 +441,7 @@ export default function AdminQuestionnaires() {
             </tr>
           </thead>
           <tbody>
-            {visible.map((r) => {
+            {table.rows.map((r) => {
               const st = STATUS[r.status] || { label: r.status, cls: 'badge' }
               const crm = CRM[r.crmStatus] || { label: r.crmStatus, cls: 'badge' }
               return (
@@ -348,6 +468,40 @@ export default function AdminQuestionnaires() {
                   <td>{fa(r.salesScore)}</td>
                   <td><strong>{fa(r.combinedScore)}</strong></td>
                   <td>{r.status === 'COMPLETED' ? <TemperatureBadge value={r.temperature} /> : <span className="muted">ناتمام</span>}</td>
+                  <td>
+                    {r.deposit ? (
+                      <span className="badge" style={{ whiteSpace: 'nowrap' }} title={`${r.deposit.title} — سفارش #${fa(r.deposit.orderId)} — ${faDateTime(r.deposit.paidAt)}`}>
+                        <FiCheck style={{ verticalAlign: -2 }} /> پرداخت شد
+                      </span>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                  <td>
+                    <span
+                      className={SMS[smsState(r)].cls}
+                      style={{ whiteSpace: 'nowrap' }}
+                      title={r.smsSentAt ? faDateTime(r.smsSentAt) : r.smsError || ''}
+                    >
+                      {SMS[smsState(r)].label}
+                      {r.smsCount > 1 ? ` (${fa(r.smsCount)} بار)` : ''}
+                    </span>
+                    {r.status === 'COMPLETED' && r.phone && (
+                      <button
+                        type="button"
+                        className="btn-icon"
+                        style={{ width: 28, height: 28, fontSize: 13, borderRadius: 8, marginInlineStart: 6 }}
+                        title={r.smsSentAt ? 'ارسال دوباره پیامک' : 'ارسال پیامک'}
+                        aria-label={r.smsSentAt ? 'ارسال دوباره پیامک' : 'ارسال پیامک'}
+                        disabled={smsBusy !== null || smsCfg?.hasText === false}
+                        onClick={() => sendSms(r, Boolean(r.smsSentAt))}
+                      >
+                        {r.smsSentAt
+                          ? <FiRefreshCw className={smsBusy === r.id ? 'spin' : undefined} />
+                          : <FiSend className={smsBusy === r.id ? 'spin' : undefined} />}
+                      </button>
+                    )}
+                  </td>
                   <td>
                     <span className={crm.cls} style={{ whiteSpace: 'nowrap' }} title={r.crmError || ''}>{crm.label}</span>
                     {r.crmStatus !== 'SYNCED' && r.phone && (
@@ -383,6 +537,7 @@ export default function AdminQuestionnaires() {
             })}
           </tbody>
         </table>
+        <Pager table={table} />
       </div>
       {rows && visible.length === 0 && <div className="empty">پرسشنامه‌ای با این مشخصات یافت نشد</div>}
 
@@ -452,6 +607,11 @@ export default function AdminQuestionnaires() {
                 <Row label="شروع" value={faDateTime(detail.createdAt)} />
                 <Row label="تکمیل" value={detail.completedAt ? faDateTime(detail.completedAt) : ''} />
                 <Row label="رهاشده" value={detail.abandonedAt ? faDateTime(detail.abandonedAt) : ''} />
+                {(() => {
+                  const deposit = all.find((r) => r.id === detail.id)?.deposit
+                  return <Row label="بیعانه" value={deposit ? `${deposit.title} — ${fa(deposit.total)} تومان — ${faDateTime(deposit.paidAt)} (سفارش #${fa(deposit.orderId)})` : 'پرداخت نشده'} />
+                })()}
+                <Row label="پیامک تکمیل" value={detail.smsSentAt ? `ارسال شد${detail.smsCount > 1 ? ` (${fa(detail.smsCount)} بار)` : ''} — آخرین بار ${faDateTime(detail.smsSentAt)}` : detail.smsError ? `ارسال نشد: ${detail.smsError}` : ''} />
                 {attributionOf(detail).utm ? (
                   <div className="row-between" style={{ gap: 12, alignItems: 'flex-start' }}>
                     <span className="muted">UTM:</span>

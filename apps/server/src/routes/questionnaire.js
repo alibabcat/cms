@@ -9,6 +9,9 @@ import { questionnaireStats } from '../lib/questionnaire-stats.js'
 import { QUESTION_COUNT, answerCounts, assessmentReport, questionnaireSnapshot, scoreAnswers, validateAnswers } from '../lib/questionnaire.js'
 import { linkVisitor, visitorJourney } from '../services/visitor-journey.js'
 import { readLeadSettings } from '../lib/lead-settings.js'
+import { sendQuestionnaireSms, readQuestionnaireSms, fillQuestionnaireSms } from '../lib/questionnaire-sms.js'
+import { sendTextSms } from '../services/ippanel.js'
+import { audit } from '../lib/audit.js'
 
 const router = Router()
 
@@ -268,6 +271,9 @@ router.post('/:id/complete', async (req, res) => {
   }
 
   const updated = await prisma.questionnaireSubmission.findUnique({ where: { id: submission.id } })
+  // Only the request that completed the row gets here, so the SMS goes out once.
+  // Not awaited: a slow SMS gateway must not hold up the visitor's result page.
+  sendQuestionnaireSms(updated)
   const crm = await syncQuestionnaireLead(updated)
   res.json({
     ok: true,
@@ -297,10 +303,54 @@ const ADMIN_LIST_FIELDS = {
   crmAttempts: true,
   crmSyncedAt: true,
   crmError: true,
+  smsSentAt: true,
+  smsError: true,
+  smsCount: true,
   createdAt: true,
   updatedAt: true,
   completedAt: true,
   abandonedAt: true,
+}
+
+/** A mobile number in the forms an order may have stored it in: 09…, 9…, 989…, +989…. */
+function phoneForms(phone) {
+  const local = normalizeMobile(phone)
+  if (!/^09\d{9}$/.test(local)) return []
+  const bare = local.slice(1)
+  return [local, bare, `98${bare}`, `+98${bare}`]
+}
+
+/**
+ * Adds `deposit` to each row: the latest paid بیعانه (a PAID order for an ERP course,
+ * a course's deposit or a pre-registration's), found by the submitter's account or by
+ * the phone typed into the questionnaire, or null.
+ */
+async function withDeposits(rows) {
+  const userIds = [...new Set(rows.map((r) => r.userId).filter(Boolean))]
+  const phones = [...new Set(rows.flatMap((r) => phoneForms(r.phone)))]
+  if (!userIds.length && !phones.length) return rows.map((r) => ({ ...r, deposit: null }))
+  const orders = await prisma.order.findMany({
+    where: {
+      status: 'PAID',
+      total: { gt: 0 },
+      items: { some: { erpProductId: { not: null } } },
+      OR: [
+        ...(userIds.length ? [{ userId: { in: userIds } }] : []),
+        ...(phones.length ? [{ customerPhone: { in: phones } }] : []),
+      ],
+    },
+    orderBy: { paidAt: 'desc' },
+    select: { id: true, userId: true, customerPhone: true, total: true, paidAt: true, items: { select: { title: true } } },
+  })
+  const byUser = new Map()
+  const byPhone = new Map()
+  for (const o of orders) {
+    const deposit = { orderId: o.id, total: o.total, paidAt: o.paidAt, title: o.items.map((i) => i.title).join('، ') }
+    if (o.userId && !byUser.has(o.userId)) byUser.set(o.userId, deposit)
+    const phone = normalizeMobile(o.customerPhone)
+    if (phone && !byPhone.has(phone)) byPhone.set(phone, deposit)
+  }
+  return rows.map((r) => ({ ...r, deposit: (r.userId && byUser.get(r.userId)) || byPhone.get(normalizeMobile(r.phone)) || null }))
 }
 
 function adminId(req) {
@@ -329,7 +379,59 @@ router.get('/admin/all', authRequired, allow('questionnaires'), async (req, res)
     take: 500,
     select: ADMIN_LIST_FIELDS,
   })
-  res.json(rows)
+  res.json(await withDeposits(rows))
+})
+
+// ---------- The completion SMS from the questionnaire table ----------
+// Defined before /admin/:id, which would otherwise take «sms-settings» for an id.
+const realAdminOnly = (req, res, next) =>
+  req.user?.isApiToken ? res.status(403).json({ message: 'ارسال پیامک فقط از پنل مدیریت امکان‌پذیر است' }) : next()
+
+// Whether the SMS goes out on completion, and whether a text is set to send.
+router.get('/admin/sms-settings', authRequired, allow('questionnaires'), async (req, res) => {
+  const cfg = await readQuestionnaireSms()
+  res.json({ enabled: cfg.enabled, hasText: Boolean(cfg.text) })
+})
+
+// Switches automatic sending on or off. The text and link stay in settings.
+router.put('/admin/sms-settings', authRequired, allow('questionnaires'), realAdminOnly, async (req, res) => {
+  const enabled = req.body?.enabled === true
+  const cfg = await readQuestionnaireSms()
+  if (enabled && !cfg.text) return res.status(400).json({ message: 'ابتدا متن پیامک را در تنظیمات ← پیامک پرسشنامه وارد کنید' })
+  const value = enabled ? 'true' : 'false'
+  await prisma.setting.upsert({ where: { key: 'questionnaireSmsEnabled' }, update: { value }, create: { key: 'questionnaireSmsEnabled', value } })
+  await audit(req, 'settings.update', 'settings', '', `questionnaireSmsEnabled=${value}`)
+  res.json({ enabled, hasText: Boolean(cfg.text) })
+})
+
+// Sends the SMS now to one submitter: one who has not had it (missed while it was off, or
+// failed), or, with { again: true }, a resend to one who already did.
+router.post('/admin/:id/sms', authRequired, allow('questionnaires'), realAdminOnly, async (req, res) => {
+  const id = adminId(req)
+  const row = id ? await prisma.questionnaireSubmission.findUnique({ where: { id } }) : null
+  if (!row) return res.status(404).json({ message: 'پرسشنامه یافت نشد' })
+  if (row.status !== 'COMPLETED') return res.status(400).json({ message: 'پیامک فقط برای پرسشنامه‌ی تکمیل‌شده ارسال می‌شود' })
+  if (!row.phone) return res.status(400).json({ message: 'این پرسشنامه شماره تماس ندارد' })
+  const again = req.body?.again === true
+  if (row.smsSentAt && !again) return res.status(409).json({ message: 'پیامک قبلاً برای این شخص ارسال شده است' })
+  if (!(await readQuestionnaireSms()).text) return res.status(400).json({ message: 'ابتدا متن پیامک را در تنظیمات ← پیامک پرسشنامه وارد کنید' })
+  const r = await sendQuestionnaireSms(row, { manual: true, again })
+  const updated = await prisma.questionnaireSubmission.findUnique({ where: { id }, select: ADMIN_LIST_FIELDS })
+  if (!r.sent) return res.status(502).json({ message: `پیامک ارسال نشد: ${r.error || 'خطای نامشخص'}`, submission: updated })
+  await audit(req, again ? 'questionnaire.sms.resend' : 'questionnaire.sms', 'questionnaire', String(id), row.phone)
+  res.json({ ok: true, submission: updated })
+})
+
+// The completion SMS as set now (lib/questionnaire-sms.js), sent to one number to try it.
+// Real SMS: only a signed-in admin, never an API token.
+router.post('/admin/sms-test', authRequired, allow('questionnaires'), realAdminOnly, async (req, res) => {
+  const phone = normalizeMobile(req.body?.phone)
+  if (!/^09\d{9}$/.test(phone)) return res.status(400).json({ message: 'شماره موبایل معتبر نیست' })
+  const cfg = await readQuestionnaireSms()
+  if (!cfg.text) return res.status(400).json({ message: 'متن پیامک خالی است؛ ابتدا آن را ذخیره کنید' })
+  const r = await sendTextSms(phone, fillQuestionnaireSms(cfg.text, { name: String(req.body?.name || ''), link: cfg.link }))
+  if (!r.sent) return res.status(502).json({ message: `پیامک ارسال نشد: ${r.error || 'خطای نامشخص'}` })
+  res.json({ ok: true })
 })
 
 // The charts above the admin table, over every submission (the table loads

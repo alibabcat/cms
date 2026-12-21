@@ -19,6 +19,8 @@ import {
   FiHardDrive,
   FiX,
   FiRefreshCw,
+  FiClipboard,
+  FiSend,
 } from 'react-icons/fi'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -44,6 +46,9 @@ export default function AdminSettings() {
   const [storage, setStorage] = useState(null)
   const [storageTest, setStorageTest] = useState(null)
   const [testingStorage, setTestingStorage] = useState(false)
+  const [smsTestPhone, setSmsTestPhone] = useState('')
+  const [smsTest, setSmsTest] = useState({ text: '', type: '' })
+  const [testingSms, setTestingSms] = useState(false)
 
   useEffect(() => {
     // Load all settings
@@ -65,6 +70,20 @@ export default function AdminSettings() {
       setStorageTest({ ok: false, steps: [], error: err.message })
     } finally {
       setTestingStorage(false)
+    }
+  }
+
+  // The questionnaire SMS as saved (server lib/questionnaire-sms.js), sent to one number.
+  async function sendQuestionnaireSmsTest() {
+    setTestingSms(true)
+    setSmsTest({ text: '', type: '' })
+    try {
+      await api.post('/questionnaire/admin/sms-test', { phone: smsTestPhone })
+      setSmsTest({ text: 'پیامک آزمایشی ارسال شد.', type: 'ok' })
+    } catch (err) {
+      setSmsTest({ text: err.message, type: 'error' })
+    } finally {
+      setTestingSms(false)
     }
   }
 
@@ -137,6 +156,7 @@ export default function AdminSettings() {
     { id: 'picker', label: 'بخش انتخاب مدرس', Icon: FiSliders },
     { id: 'payment', label: 'درگاه پرداخت زیبال', Icon: FiCreditCard },
     { id: 'sms', label: 'سامانه پیامک و OTP', Icon: FiMessageSquare },
+    { id: 'questionnaireSms', label: 'پیامک پرسشنامه', Icon: FiClipboard },
     { id: 'security', label: 'امنیت و IP مجاز', Icon: FiShield },
     { id: 'tokens', label: 'توکن‌های API', Icon: FiKey },
     { id: 'storage', label: 'فضای ذخیره‌سازی (S3)', Icon: FiHardDrive },
@@ -459,6 +479,60 @@ export default function AdminSettings() {
           <button className="btn btn-gold" disabled={saving}>
             <FiCheck /> {saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات'}
           </button>
+        </form>
+      )}
+
+      {/* The SMS sent to whoever completes the questionnaire */}
+      {activeTab === 'questionnaireSms' && (
+        <form onSubmit={saveSettings} className="card" style={{ maxWidth: 640, textAlign: 'right' }}>
+          <h3 style={{ marginBottom: 18, fontSize: 17, color: 'var(--gold)' }}>پیامک پس از تکمیل پرسشنامه</h3>
+
+          <Label htmlFor="questionnaire-sms-enabled" className="row" style={{ gap: 10, fontSize: 14, marginBottom: 18, cursor: 'pointer' }}>
+            <Checkbox
+              id="questionnaire-sms-enabled"
+              checked={settings.questionnaireSmsEnabled === 'true'}
+              onCheckedChange={(v) => setSettings({ ...settings, questionnaireSmsEnabled: v === true ? 'true' : 'false' })}
+            />
+            ارسال پیامک به هر کسی که پرسشنامه را کامل کند
+          </Label>
+
+          <div className="field">
+            <label>لینک</label>
+            <Input
+              dir="ltr"
+              value={settings.questionnaireSmsLink || ''}
+              onChange={(e) => setSettings({ ...settings, questionnaireSmsLink: e.target.value })}
+              placeholder="https://kiawosch.com/..."
+            />
+          </div>
+
+          <div className="field">
+            <label>متن پیامک</label>
+            <Textarea
+              rows={5}
+              value={settings.questionnaireSmsText || ''}
+              onChange={(e) => setSettings({ ...settings, questionnaireSmsText: e.target.value })}
+              placeholder={'{name} عزیز، ممنون که پرسشنامه را کامل کردید.\n{link}'}
+            />
+            <p className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>
+              <span dir="ltr">{'{name}'}</span> با نام شخص و <span dir="ltr">{'{link}'}</span> با لینک بالا جایگزین می‌شود. هر نفر فقط یک بار، همان لحظه‌ی تکمیل، پیامک می‌گیرد.
+            </p>
+          </div>
+
+          <button className="btn btn-gold mb-2" disabled={saving}>
+            <FiCheck /> {saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات'}
+          </button>
+
+          <div className="card" style={{ background: '#111', fontSize: 13.5 }}>
+            <p style={{ fontWeight: 700, marginBottom: 8 }}>ارسال آزمایشی (متن ذخیره‌شده)</p>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <Input dir="ltr" value={smsTestPhone} onChange={(e) => setSmsTestPhone(e.target.value)} placeholder="09120000000" style={{ maxWidth: 220 }} />
+              <button type="button" className="btn btn-outline btn-sm" disabled={testingSms || !smsTestPhone.trim()} onClick={sendQuestionnaireSmsTest}>
+                <FiSend /> {testingSms ? 'در حال ارسال...' : 'ارسال آزمایشی'}
+              </button>
+            </div>
+            {smsTest.text && <div className={`alert ${smsTest.type === 'ok' ? 'alert-ok' : 'alert-error'} mt-1`}>{smsTest.text}</div>}
+          </div>
         </form>
       )}
 
