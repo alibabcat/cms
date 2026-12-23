@@ -35,6 +35,10 @@ const isLatin = (text) => /^[\x20-\x7E]*$/.test(String(text || ''))
 export default function AdminSettings() {
   const [activeTab, setActiveTab] = useState('general')
   const [settings, setSettings] = useState({})
+  // The settings as last read from the server: a save sends only what differs from
+  // it, so it never writes back a value someone changed elsewhere meanwhile (the
+  // questionnaire SMS switch in the questionnaire table, say).
+  const [loaded, setLoaded] = useState({})
   const [myIp, setMyIp] = useState('')
   const [tokens, setTokens] = useState([])
   const [newTokenName, setNewTokenName] = useState('')
@@ -52,7 +56,7 @@ export default function AdminSettings() {
 
   useEffect(() => {
     // Load all settings
-    api.get('/settings/admin/all').then(setSettings).catch(() => {})
+    api.get('/settings/admin/all').then((s) => { setSettings(s); setLoaded(s) }).catch(() => {})
     // Load IP info
     api.get('/auth/my-ip').then((res) => setMyIp(res.ip || '')).catch(() => {})
     // Load API tokens
@@ -96,8 +100,12 @@ export default function AdminSettings() {
     setSaving(true)
     setMsg({ text: '', type: '' })
     try {
-      // The server returns every setting as stored, cleaned (a typed address lower-cased).
-      setSettings(await api.put('/settings', settings))
+      const changed = Object.fromEntries(Object.entries(settings).filter(([k, v]) => v !== loaded[k]))
+      // The server returns every setting as stored, cleaned (a typed address lower-cased),
+      // including any changed elsewhere since this page was opened.
+      const saved = await api.put('/settings', changed)
+      setSettings(saved)
+      setLoaded(saved)
       setMsg({ text: 'تنظیمات با موفقیت ذخیره شد.', type: 'ok' })
     } catch (err) {
       setMsg({ text: err.message, type: 'error' })

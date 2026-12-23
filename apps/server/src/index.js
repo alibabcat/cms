@@ -33,6 +33,7 @@ import panelUserRoutes from './routes/panel-users.js'
 import { syncStaleQuestionnaireLeads } from './services/questionnaire-sync.js'
 import { retryUnsyncedMessages } from './services/contact-sync.js'
 import { pushLeadScoresToCrm } from './services/lead-score-crm.js'
+import { retryUnsentQuestionnaireSms } from './lib/questionnaire-sms.js'
 
 // Express 4 drops a rejected async handler, and Node then exits on the unhandled
 // rejection: one failing route took the whole API down. Hand it to the error handler.
@@ -121,3 +122,6 @@ setInterval(() => retryUnsyncedMessages().catch((e) => console.error('[messages]
 // The site's lead score onto each CRM lead, when switched on in /admin/lead-scoring
 // (services/lead-score-crm.js); only changed scores are written.
 setInterval(() => pushLeadScoresToCrm(), 30 * 60_000)
+
+// Completed questionnaires whose SMS never went out (lib/questionnaire-sms.js).
+setInterval(() => retryUnsentQuestionnaireSms(), 10 * 60_000)

@@ -56,15 +56,48 @@ export function planPush(rows, pushed, now = new Date()) {
   return plan
 }
 
-async function readPushed() {
-  const row = await prisma.setting.findUnique({ where: { key: PUSHED_KEY } }).catch(() => null)
+// The keys PUSHED_KEY replaced, newest first.
+const OLD_PUSHED_KEYS = ['leadScoreCrmPushed']
+// What an entry carried over from an old key holds: never equal to a real one, so a
+// person still on the list is written once more, and one who left it gets the zero.
+const CARRIED = { s: -1000, t: 'CARRIED' }
+
+const parsePushed = (raw) => {
   try {
-    const value = JSON.parse(row?.value || '{}')
+    const value = JSON.parse(raw || '{}')
     return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   } catch {
     return {}
   }
 }
+
+/**
+ * What was last written per phone. On the first run under a new PUSHED_KEY, the
+ * phones of the old key are carried over: without them, someone written under the
+ * old key who has since left the list would keep their last score in the CRM.
+ */
+export async function readPushed() {
+  const row = await prisma.setting.findUnique({ where: { key: PUSHED_KEY } }).catch(() => null)
+  if (row) return parsePushed(row.value)
+  for (const key of OLD_PUSHED_KEYS) {
+    const old = await prisma.setting.findUnique({ where: { key } }).catch(() => null)
+    if (!old) continue
+    const carried = {}
+    for (const [phone, e] of Object.entries(parsePushed(old.value))) {
+      if (!(e?.s === 0 && e?.t === 'COLD')) carried[phone] = { ...CARRIED }
+    }
+    return carried
+  }
+  return {}
+}
+
+const savePushed = (pushed) => {
+  const value = JSON.stringify(pushed)
+  return prisma.setting.upsert({ where: { key: PUSHED_KEY }, create: { key: PUSHED_KEY, value }, update: { value } })
+}
+// A long run (the first under a new key writes every lead) saves its progress this
+// often, so a restart part way picks up where it was rather than from the start.
+const SAVE_EVERY = 25
 
 let running = null
 let last = null
@@ -83,7 +116,8 @@ export function pushLeadScoresToCrm({ force = false, pauseMs = 200 } = {}) {
     const pushed = await readPushed()
     const plan = planPush(rows, pushed, now)
     const result = { at: now.toISOString(), planned: plan.length, updated: 0, notFound: 0, failed: 0, error: '' }
-    for (const item of plan) {
+    for (const [i, item] of plan.entries()) {
+      if (i && i % SAVE_EVERY === 0) await savePushed(pushed)
       const r = await updateLeadValuesInCrm(item.phone, item.values)
       if (r.ok || r.notFound) {
         // A number with no CRM lead is remembered too, so it is not asked about every half hour.
@@ -97,8 +131,7 @@ export function pushLeadScoresToCrm({ force = false, pauseMs = 200 } = {}) {
       } else result.failed += 1
       if (pauseMs) await new Promise((resolve) => setTimeout(resolve, pauseMs))
     }
-    const value = JSON.stringify(pushed)
-    await prisma.setting.upsert({ where: { key: PUSHED_KEY }, create: { key: PUSHED_KEY, value }, update: { value } })
+    await savePushed(pushed)
     last = result
     return result
   })()

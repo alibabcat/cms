@@ -173,3 +173,50 @@ test('lead score push: only new, re-tempered or moved scores, and a zero for who
   assert.equal(fresh.values.lead_temperature_label, 'سرد')
   assert.equal(zero.values.lead_temperature, 'COLD')
 })
+
+// ---------- readPushed / leadTemperatureFor against a fake prisma ----------
+{
+  const { prisma } = await import('../src/config.js')
+  const { readPushed, PUSHED_KEY } = await import('../src/services/lead-score-crm.js')
+  const { leadTemperatureFor } = await import('../src/services/leads.js')
+
+  let stored = {}
+  const where = []
+  const fake = (name, value) => Object.defineProperty(prisma, name, { configurable: true, value })
+  fake('setting', {
+    findUnique: async ({ where: w }) => (w.key in stored ? { key: w.key, value: stored[w.key] } : null),
+    findMany: async () => [],
+  })
+
+  test('pushed: the first run under a new key carries the old phones, marked to be written again', async () => {
+    stored = { leadScoreCrmPushed: JSON.stringify({ '09120000001': { s: 40, t: 'WARM' }, '09120000002': { s: 0, t: 'COLD' } }) }
+    const pushed = await readPushed()
+    assert.deepEqual(Object.keys(pushed), ['09120000001'])
+    // Still listed: written once more. Left the list: zeroed.
+    const row = { phone: '09120000001', score: 40, temperature: 'WARM', reasons: [] }
+    assert.equal(planPush([row], pushed, NOW).length, 1)
+    const gone = planPush([], pushed, NOW)
+    assert.equal(gone[0].phone, '09120000001')
+    assert.equal(gone[0].entry.t, 'COLD')
+  })
+
+  test('pushed: once the new key exists the old one is not read', async () => {
+    stored = { [PUSHED_KEY]: JSON.stringify({ '09120000003': { s: 10, t: 'COLD' } }), leadScoreCrmPushed: JSON.stringify({ '09120000001': { s: 40, t: 'WARM' } }) }
+    assert.deepEqual(Object.keys(await readPushed()), ['09120000003'])
+  })
+
+  test("lead temperature, fresh: only that number's rows are loaded and scored", async () => {
+    stored = {}
+    where.length = 0
+    const q = (phone) => ({ id: 1, name: 'a', phone, userId: null, visitorId: null, attribution: null, status: 'COMPLETED', combinedScore: 90, temperature: 'HOT', createdAt: daysAgo(1), updatedAt: daysAgo(1), completedAt: daysAgo(1), abandonedAt: null })
+    fake('questionnaireSubmission', { findMany: async (a) => { where.push(a.where); return [q('+989121112233'), q('09129998877')] } })
+    fake('message', { findMany: async (a) => { where.push(a.where); return [] } })
+    fake('order', { findMany: async (a) => { where.push(a.where); return [] } })
+    fake('visitorIdentity', { findMany: async () => [] })
+    fake('analyticsEvent', { findMany: async () => [] })
+    const values = await leadTemperatureFor('09121112233', { fresh: true, now: NOW })
+    assert.deepEqual(where[0], { phone: { endsWith: '9121112233' } })
+    assert.deepEqual(where[2], { customerPhone: { endsWith: '9121112233' } })
+    assert.equal(typeof values.lead_temperature, 'string')
+  })
+}

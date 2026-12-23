@@ -28,17 +28,25 @@ const utmOf = (row) => {
   return utm && typeof utm === 'object' ? [utm.utm_source, utm.utm_medium, utm.utm_campaign].filter(Boolean).join(' / ') : ''
 }
 
-/** People and their rows, grouped by mobile number. */
-async function loadPeople(settings, now) {
+/**
+ * People and their rows, grouped by mobile number. `only`: one normalized mobile,
+ * to load and score that person alone (a request path) rather than everyone.
+ */
+async function loadPeople(settings, now, { only = null } = {}) {
+  // Rows are matched on the number's last ten digits, which every stored form
+  // (09…, +989…, 00989…) ends with; person() below still checks the full number.
+  const tail = only ? only.slice(-10) : null
   const [questionnaires, messages, orders] = await Promise.all([
     prisma.questionnaireSubmission.findMany({
-      where: { phone: { not: '' } },
+      where: tail ? { phone: { endsWith: tail } } : { phone: { not: '' } },
       select: { id: true, name: true, phone: true, userId: true, visitorId: true, attribution: true, status: true, combinedScore: true, temperature: true, createdAt: true, updatedAt: true, completedAt: true, abandonedAt: true },
     }),
     prisma.message.findMany({
+      ...(tail ? { where: { phone: { endsWith: tail } } } : {}),
       select: { id: true, name: true, phone: true, visitorId: true, attribution: true, form: true, subject: true, createdAt: true },
     }),
     prisma.order.findMany({
+      ...(tail ? { where: { customerPhone: { endsWith: tail } } } : {}),
       select: { id: true, customerName: true, customerPhone: true, userId: true, visitorId: true, attribution: true, status: true, total: true, createdAt: true, paidAt: true },
     }),
   ])
@@ -75,6 +83,7 @@ async function loadPeople(settings, now) {
     p.orders.push(o)
     note(p, o, o.customerName, o.createdAt)
   }
+  if (only) for (const phone of [...people.keys()]) if (phone !== only) people.delete(phone)
 
   // Browsers used while signed in to an account that is on one of the person's rows.
   const byUser = new Map()
@@ -102,6 +111,30 @@ async function loadPeople(settings, now) {
   return people
 }
 
+/** One person's row on the list, or null when they are left off it (a recent buyer, or no score). */
+function scorePerson(p, lead, now) {
+  const buyersSince = lead.excludeBuyersDays > 0 ? now.getTime() - lead.excludeBuyersDays * DAY_MS : null
+  const paid = p.orders.filter((o) => o.status === 'PAID')
+  const lastPaid = paid.reduce((a, o) => (o.paidAt && (!a || o.paidAt > a) ? o.paidAt : a), null)
+  if (buyersSince && lastPaid && lastPaid.getTime() >= buyersSince) return null
+
+  const result = leadScore({ events: p.events || [], messages: p.messages, orders: p.orders, questionnaires: p.questionnaires }, lead, now)
+  if (!result.score) return null
+  const latestQ = [...p.questionnaires].sort((a, b) => b.updatedAt - a.updatedAt)[0]
+  const name = [...p.names].sort((a, b) => b.at - a.at).find((n) => n.name)?.name || ''
+  return {
+    phone: p.phone,
+    name,
+    ...result,
+    questionnaire: latestQ ? { id: latestQ.id, status: latestQ.status, combinedScore: latestQ.combinedScore, temperature: latestQ.temperature } : null,
+    messages: p.messages.length,
+    unpaidOrders: p.orders.filter((o) => o.status !== 'PAID').length,
+    paidOrders: paid.length,
+    lastPaidAt: lastPaid ? lastPaid.toISOString() : null,
+    source: p.lastUtm?.utm || '',
+  }
+}
+
 /** Every scored person, hottest first, and the settings they were scored with. Cached a minute. */
 export async function scoredLeads({ fresh = false, now = new Date() } = {}) {
   const settings = await readLeadSettings()
@@ -110,28 +143,10 @@ export async function scoredLeads({ fresh = false, now = new Date() } = {}) {
 
   const lead = settings.lead
   const people = await loadPeople(lead, now)
-  const buyersSince = lead.excludeBuyersDays > 0 ? now.getTime() - lead.excludeBuyersDays * DAY_MS : null
   const rows = []
   for (const p of people.values()) {
-    const paid = p.orders.filter((o) => o.status === 'PAID')
-    const lastPaid = paid.reduce((a, o) => (o.paidAt && (!a || o.paidAt > a) ? o.paidAt : a), null)
-    if (buyersSince && lastPaid && lastPaid.getTime() >= buyersSince) continue
-
-    const result = leadScore({ events: p.events || [], messages: p.messages, orders: p.orders, questionnaires: p.questionnaires }, lead, now)
-    if (!result.score) continue
-    const latestQ = [...p.questionnaires].sort((a, b) => b.updatedAt - a.updatedAt)[0]
-    const name = [...p.names].sort((a, b) => b.at - a.at).find((n) => n.name)?.name || ''
-    rows.push({
-      phone: p.phone,
-      name,
-      ...result,
-      questionnaire: latestQ ? { id: latestQ.id, status: latestQ.status, combinedScore: latestQ.combinedScore, temperature: latestQ.temperature } : null,
-      messages: p.messages.length,
-      unpaidOrders: p.orders.filter((o) => o.status !== 'PAID').length,
-      paidOrders: paid.length,
-      lastPaidAt: lastPaid ? lastPaid.toISOString() : null,
-      source: p.lastUtm?.utm || '',
-    })
+    const row = scorePerson(p, lead, now)
+    if (row) rows.push(row)
   }
   rows.sort((a, b) => b.score - a.score || String(b.lastActivity).localeCompare(String(a.lastActivity)))
   const value = { rows, settings }
@@ -145,11 +160,19 @@ export function forgetScoredLeads() {
 
 /**
  * The CRM's «دمای لید» values for one mobile number (lib/lead-score.js
- * leadTemperatureValues). `fresh` scores everyone again rather than use the
- * minute-old list: for a lead sent right after what they just did.
+ * leadTemperatureValues). `fresh` scores this one person now, from their own rows,
+ * rather than use the minute-old list: for a lead sent right after what they just
+ * did. It loads only that number's rows, so it is cheap enough for a public request.
  */
-export async function leadTemperatureFor(phone, { fresh = false } = {}) {
+export async function leadTemperatureFor(phone, { fresh = false, now = new Date() } = {}) {
   const mobile = normalizeMobile(phone)
-  const { rows } = await scoredLeads({ fresh })
-  return leadTemperatureValues(rows.find((r) => r.phone === mobile))
+  if (!fresh) {
+    const { rows } = await scoredLeads()
+    return leadTemperatureValues(rows.find((r) => r.phone === mobile))
+  }
+  if (!/^09\d{9}$/.test(mobile)) return leadTemperatureValues(undefined)
+  const { lead } = await readLeadSettings()
+  const people = await loadPeople(lead, now, { only: mobile })
+  const p = people.get(mobile)
+  return leadTemperatureValues(p ? scorePerson(p, lead, now) || undefined : undefined)
 }

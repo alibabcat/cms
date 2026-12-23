@@ -48,6 +48,12 @@ Object.defineProperty(prisma, 'questionnaireSubmission', {
       return { count: hit.length }
     },
     update: async ({ where, data }) => apply(rows.find((r) => r.id === where.id), data),
+    // The automatic send's per-phone and daily checks.
+    findFirst: async ({ where }) => rows.find((r) =>
+      r.id !== where.id?.not &&
+      String(r.phone || '').endsWith(where.phone?.endsWith ?? '') &&
+      r.smsSentAt && r.smsSentAt >= where.smsSentAt.gte) || null,
+    count: async ({ where }) => rows.filter((r) => r.smsSentAt && r.smsSentAt >= where.smsSentAt.gte).length,
   },
 })
 Object.defineProperty(prisma, 'setting', {
