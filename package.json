@@ -21,7 +21,8 @@
     "lint": "pnpm --filter @kiawosch/backend lint",
     "codemap": "run-s codemap:backend codemap:website",
     "codemap:backend": "pnpm --filter @kiawosch/backend codemap",
-    "codemap:website": "pnpm --filter @kiawosch/website codemap"
+    "codemap:website": "pnpm --filter @kiawosch/website codemap",
+    "graph": "graphify update ."
   },
   "devDependencies": {
     "dependency-cruiser": "^18.0.0",

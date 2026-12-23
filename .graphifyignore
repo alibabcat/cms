@@ -1,0 +1,17 @@
+# What graphify leaves out of the knowledge graph (gitignore syntax, on top of .gitignore).
+
+# Secrets
+.env
+.env.*
+*.env
+
+# Generated files
+apps/backend/src/payload-types.ts
+apps/backend/src/app/(payload)/admin/importMap.js
+pnpm-lock.yaml
+
+# Dependency lists: they add npm packages as nodes
+package.json
+
+# Agent tooling, not project code
+.claude/

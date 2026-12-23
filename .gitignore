@@ -43,5 +43,8 @@ next-env.d.ts
 # dependency-cruiser codemap output (regenerate with `pnpm codemap`)
 .codemap/
 
+# graphify knowledge graph (regenerate with `pnpm graph`)
+graphify-out/
+
 # Misc
 .vercel
