@@ -32,6 +32,7 @@ export default async function sitemap() {
     ...instructors.filter((i) => !i.noIndex).map((i) => ({ url: url(`/instructors/${encodeURIComponent(i.slug)}`), changeFrequency: 'weekly', priority: 0.7 })),
     { url: url('/gatherings'), changeFrequency: 'weekly', priority: 0.6 },
     ...events.map((e) => ({ url: url(`/gatherings/${encodeURIComponent(e.slug)}`), changeFrequency: 'weekly', priority: 0.6 })),
+    { url: url('/events'), changeFrequency: 'daily', priority: 0.6 },
     { url: url('/articles'), changeFrequency: 'weekly', priority: 0.6 },
     ...articles.map((a) => ({
       url: url(`/articles/${encodeURIComponent(a.slug)}`),

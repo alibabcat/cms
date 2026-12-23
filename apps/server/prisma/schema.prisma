@@ -106,6 +106,24 @@ model Coupon {
   createdAt       DateTime  @default(now())
 }
 
+// An event on the public /events page (a live, a webinar, a launch): a time to count
+// down to and a link out. Set in /admin/schedule; see lib/schedule.js. Not a gathering.
+model ScheduledEvent {
+  id          Int       @id @default(autoincrement())
+  title       String
+  description String    @default("")
+  startsAt    DateTime
+  endsAt      DateTime? // none: shown as live for 3 hours after the start
+  linkUrl     String    @default("")
+  linkLabel   String    @default("")
+  imageUrl    String    @default("")
+  published   Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([published, startsAt])
+}
+
 model Article {
   id        Int      @id @default(autoincrement())
   title     String

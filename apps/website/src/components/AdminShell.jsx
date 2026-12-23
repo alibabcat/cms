@@ -30,6 +30,7 @@ import {
   FiThermometer,
   FiSliders,
   FiList,
+  FiCalendar,
 } from 'react-icons/fi'
 
 // Each page and the permission that opens it (server lib/roles.js PERMISSIONS); the
@@ -56,6 +57,7 @@ const NAV = [
   { href: '/admin/panel-users', Icon: FiShield, label: 'کاربران پنل' },
   { href: '/admin/staff', Icon: FiUserCheck, label: 'همکاران و تاریخچه' },
   { href: '/admin/coupons', Icon: FiTag, label: 'کدهای تخفیف', perm: 'coupons' },
+  { href: '/admin/schedule', Icon: FiCalendar, label: 'رویدادهای پیش‌رو', perm: 'schedule' },
   { href: '/admin/settings', Icon: FiSettings, label: 'تنظیمات' },
 ]
 

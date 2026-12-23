@@ -1,4 +1,4 @@
-import { getSettings } from '@/lib/server-api.js'
+import { getSettings, getSchedule } from '@/lib/server-api.js'
 import { pageMetadata, absoluteUrl, SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE, DEFAULT_DESCRIPTION } from '@/lib/seo.js'
 import JsonLd from '@/components/JsonLd.jsx'
 import Link from '@/components/HoverPrefetchLink.jsx'
@@ -14,6 +14,7 @@ import HomeWhyUs from '@/components/home/HomeWhyUs.jsx'
 import HomePath from '@/components/home/HomePath.jsx'
 import HomeStats from '@/components/home/HomeStats.jsx'
 import HomeTestimonials from '@/components/home/HomeTestimonials.jsx'
+import HomeScheduleStrip from '@/components/home/HomeScheduleStrip.jsx'
 
 // Enamad (اینماد) ownership verification. Their crawler only checks the site
 // root, so this belongs on the home page rather than the root layout. `other`
@@ -67,6 +68,7 @@ export default async function HomePage() {
   const courses = await getCourses({ limit: 3, type: 'educational' })
   const articles = getArticles({ limit: 3 })
   const settings = await getSettings()
+  const schedule = await getSchedule()
 
   // The main call to action is the featured course (HomeEventCta still exists
   // for when a gathering takes that spot again).
@@ -76,6 +78,7 @@ export default async function HomePage() {
     <>
       <JsonLd data={homeJsonLd(settings)} />
       <HomeHero featuredCourse={featuredCourse} />
+      <HomeScheduleStrip initial={schedule} />
       <HomeCourseCta course={featuredCourse} />
       <HomeGatheringIntro />
       <HomeServices />

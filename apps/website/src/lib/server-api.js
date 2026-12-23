@@ -22,6 +22,11 @@ export async function serverGet(path, { revalidate = 60 } = {}) {
   }
 }
 
+/** The scheduled events (/events, the home strip); an empty list if the API is down. */
+export async function getSchedule() {
+  return (await serverGet('/schedule', { revalidate: 30 })) || { now: null, upcoming: [], past: [] }
+}
+
 export async function getSettings() {
   return (await serverGet('/settings', { revalidate: 300 })) || {}
 }

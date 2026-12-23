@@ -29,6 +29,7 @@ export const PERMISSIONS = [
   { key: 'lead-scoring', label: 'تنظیمات امتیاز لید و محاسبهٔ دوبارهٔ پرسشنامه‌ها' },
   { key: 'users', label: 'کاربران سایت' },
   { key: 'coupons', label: 'کدهای تخفیف' },
+  { key: 'schedule', label: 'رویدادهای پیش‌رو' },
 ]
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key)
 
