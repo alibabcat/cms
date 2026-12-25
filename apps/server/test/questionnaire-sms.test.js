@@ -12,7 +12,7 @@ process.env.JWT_SECRET ||= 'test'
 const { test, beforeEach } = await import('node:test')
 const assert = (await import('node:assert/strict')).default
 const { prisma } = await import('../src/config.js')
-const { sendQuestionnaireSms, fillQuestionnaireSms, safeSmsName, retryUnsentQuestionnaireSms, QUESTIONNAIRE_SMS_DAILY_CAP } = await import('../src/lib/questionnaire-sms.js')
+const { sendQuestionnaireSms, fillQuestionnaireSms, safeSmsName, retryUnsentQuestionnaireSms, QUESTIONNAIRE_SMS_DAILY_CAP, QUESTIONNAIRE_SMS_BACKLOG_CAP } = await import('../src/lib/questionnaire-sms.js')
 
 let settings = {}
 const updates = []
@@ -22,6 +22,7 @@ let sentToday = 0
 let lastFindFirst = null
 let unsent = []
 let lastFindMany = null
+let sentRows = []
 Object.defineProperty(prisma, 'setting', {
   configurable: true,
   value: {
@@ -35,7 +36,11 @@ Object.defineProperty(prisma, 'questionnaireSubmission', {
     update: async ({ where, data }) => { updates.push({ id: where.id, ...data }); return { id: where.id, ...data } },
     findFirst: async (args) => { lastFindFirst = args; return recentForPhone },
     count: async () => sentToday,
-    findMany: async (args) => { lastFindMany = args; return unsent },
+    findMany: async (args) => {
+      if (args.where.smsSentAt !== null) return sentRows
+      lastFindMany = args
+      return unsent
+    },
   },
 })
 globalThis.fetch = async (url, init) => {
@@ -46,7 +51,7 @@ globalThis.fetch = async (url, init) => {
 const row = { id: 3, name: 'سارا', phone: '09121234567', smsSentAt: null }
 const on = { ippanelApiKey: 'k', ippanelSender: '3000', questionnaireSmsEnabled: 'true', questionnaireSmsLink: 'https://x.test/a', questionnaireSmsText: '{name} عزیز، {link}' }
 
-beforeEach(() => { updates.length = 0; sent = []; recentForPhone = null; sentToday = 0; lastFindFirst = null; unsent = []; lastFindMany = null })
+beforeEach(() => { updates.length = 0; sent = []; recentForPhone = null; sentToday = 0; lastFindFirst = null; unsent = []; lastFindMany = null; sentRows = [] })
 
 test('the name in the SMS carries no link, number or placeholder, and is short', () => {
   assert.equal(safeSmsName('سارا'), 'سارا')
@@ -121,10 +126,15 @@ test('with no gateway configured the failure is written on the row', async () =>
   assert.match(updates[0].smsError, /not configured/)
 })
 
+// 12:00 in Tehran, and that many hours before it.
+const NOON = new Date('2026-12-23T08:30:00Z')
+const NIGHT = new Date('2026-12-22T23:30:00Z')
+const ago = (hours, from = NOON) => new Date(from.getTime() - hours * 3600_000)
+
 test('retry: completed rows that never had the SMS are sent it now', async () => {
   settings = on
-  unsent = [row, { ...row, id: 4, phone: '09129998877' }]
-  const r = await retryUnsentQuestionnaireSms()
+  unsent = [{ ...row, completedAt: ago(1) }, { ...row, id: 4, phone: '09129998877', completedAt: ago(2) }]
+  const r = await retryUnsentQuestionnaireSms({ now: NOON })
   assert.equal(r.sent, 2)
   assert.equal(sent.length, 2)
   assert.deepEqual(updates.map((u) => u.id), [3, 4])
@@ -132,11 +142,52 @@ test('retry: completed rows that never had the SMS are sent it now', async () =>
   assert.equal(w.status, 'COMPLETED')
   assert.equal(w.smsSentAt, null)
   assert.equal(w.smsCount, 0)
-  // Not the row a visitor just completed (the completion request sends that one),
-  // nor old history, nor a row whose last try was moments ago.
-  assert.ok(w.completedAt.lte < new Date(Date.now() - 4 * 60_000))
-  assert.ok(w.completedAt.gte > new Date(Date.now() - 25 * 3600_000))
-  assert.ok(w.updatedAt.lte < new Date(Date.now() - 29 * 60_000))
+  // Not the row a visitor just completed (the completion request sends that one).
+  assert.ok(w.completedAt.lte < new Date(NOON.getTime() - 4 * 60_000))
+  // However old the row is, it is still picked up.
+  assert.equal(w.completedAt.gte, undefined)
+})
+
+test('retry: a row completed weeks ago is sent too', async () => {
+  settings = on
+  unsent = [{ ...row, completedAt: ago(24 * 40) }]
+  assert.equal((await retryUnsentQuestionnaireSms({ now: NOON })).sent, 1)
+})
+
+test('retry: older rows wait for the day; one from the last 24 hours does not', async () => {
+  settings = on
+  unsent = [{ ...row, completedAt: ago(48, NIGHT) }, { ...row, id: 4, phone: '09129998877', completedAt: ago(1, NIGHT) }]
+  await retryUnsentQuestionnaireSms({ now: NIGHT })
+  assert.deepEqual(updates.map((u) => u.id), [4])
+})
+
+test('retry: older rows leave part of the daily cap to new visitors', async () => {
+  settings = on
+  sentToday = QUESTIONNAIRE_SMS_BACKLOG_CAP
+  unsent = [{ ...row, completedAt: ago(48) }, { ...row, id: 4, phone: '09129998877', completedAt: ago(1) }]
+  await retryUnsentQuestionnaireSms({ now: NOON })
+  assert.deepEqual(updates.map((u) => u.id), [4])
+})
+
+test('retry: a repeat by a phone that had the SMS is never sent, even a month on', async () => {
+  settings = on
+  unsent = [{ ...row, completedAt: ago(24 * 40) }]
+  sentRows = [{ phone: row.phone, smsSentAt: ago(24 * 41) }]
+  assert.equal((await retryUnsentQuestionnaireSms({ now: NOON })).sent, 0)
+  assert.equal(sent.length, 0)
+})
+
+test('retry: a failed row is tried again after half an hour, an old one once a day', async () => {
+  settings = on
+  const failed = { ...row, smsError: 'x' }
+  unsent = [
+    { ...failed, id: 5, phone: '09120000005', completedAt: ago(3), updatedAt: ago(0.2) },
+    { ...failed, id: 6, phone: '09120000006', completedAt: ago(3), updatedAt: ago(1) },
+    { ...failed, id: 7, phone: '09120000007', completedAt: ago(72), updatedAt: ago(3) },
+    { ...failed, id: 8, phone: '09120000008', completedAt: ago(72), updatedAt: ago(25) },
+  ]
+  await retryUnsentQuestionnaireSms({ now: NOON })
+  assert.deepEqual(updates.map((u) => u.id), [6, 8])
 })
 
 test('retry: while switched off nothing is read or sent', async () => {
@@ -150,9 +201,9 @@ test('retry: while switched off nothing is read or sent', async () => {
 
 test('retry: the per-phone limit and the daily cap still hold', async () => {
   settings = on
-  unsent = [row]
+  unsent = [{ ...row, completedAt: ago(1) }]
   sentToday = QUESTIONNAIRE_SMS_DAILY_CAP
-  const r = await retryUnsentQuestionnaireSms()
+  const r = await retryUnsentQuestionnaireSms({ now: NOON })
   assert.equal(r.sent, 0)
   assert.equal(sent.length, 0)
 })

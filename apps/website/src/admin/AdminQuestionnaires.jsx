@@ -63,13 +63,31 @@ const LEAD_FILTERS = [
   { key: 'deposit', label: 'تکمیل ۱۰۰٪ + بیعانه' },
 ]
 
-// The completion SMS per row: sent (the gateway took it), failed, or not sent (sending was
-// off then, or the row is not completed). Delivery to the phone is not known here.
-const smsState = (r) => (r.smsSentAt ? 'sent' : r.smsError ? 'failed' : 'none')
+// The completion SMS per row: sent (the gateway took it), failed, not sent yet (the server
+// retries it), a repeat by a phone that already had it, or not due: the questionnaire is not
+// completed. Delivery to the phone is not known here. The repeat rule is the server's
+// (lib/questionnaire-sms.js): the phone had the SMS after this row or in the 30 days before it.
+const SMS_PHONE_DAYS_MS = 30 * 86400000
+const phoneTail = (phone) => String(phone || '').replace(/\D/g, '').slice(-10)
+function lastSmsByPhone(rows) {
+  const last = new Map()
+  for (const r of rows) {
+    if (r.smsSentAt) last.set(phoneTail(r.phone), Math.max(last.get(phoneTail(r.phone)) || 0, Date.parse(r.smsSentAt)))
+  }
+  return last
+}
+function smsState(r, lastSms) {
+  if (r.smsSentAt) return 'sent'
+  if (r.status !== 'COMPLETED' || !r.phone) return 'notDue'
+  if ((lastSms.get(phoneTail(r.phone)) || 0) >= Date.parse(r.completedAt) - SMS_PHONE_DAYS_MS) return 'repeat'
+  return r.smsError ? 'failed' : 'none'
+}
 const SMS = {
   sent: { label: 'ارسال شد', cls: 'badge' },
   failed: { label: 'ناموفق', cls: 'badge badge-fail' },
-  none: { label: 'ارسال نشده', cls: 'badge badge-gold' },
+  none: { label: 'در صف ارسال', cls: 'badge badge-gold' },
+  repeat: { label: 'تکراری (قبلاً ارسال شده)', cls: 'badge' },
+  notDue: { label: 'تکمیل نشده', cls: 'muted' },
 }
 
 const isFullyComplete = (r) => r.status === 'COMPLETED' && r.progress === 100 && Boolean(r.name?.trim()) && Boolean(r.phone)
@@ -259,6 +277,7 @@ export default function AdminQuestionnaires() {
   }
 
   const all = rows || []
+  const lastSms = useMemo(() => lastSmsByPhone(rows || []), [rows])
   const failedCount = all.filter((r) => r.crmStatus === 'FAILED' || r.crmStatus === 'INVALID').length
   const cards = [
     { label: 'کل پرسشنامه‌ها', value: rows ? fa(all.length) : '—', Icon: FiClipboard },
@@ -278,11 +297,11 @@ export default function AdminQuestionnaires() {
       if (account === 'guest' && r.userId) return false
       if (lead !== 'all' && !isFullyComplete(r)) return false
       if (lead === 'deposit' && !r.deposit) return false
-      if (smsFilter !== 'all' && smsState(r) !== smsFilter) return false
+      if (smsFilter !== 'all' && smsState(r, lastSms) !== smsFilter) return false
       if (!needle) return true
       return [r.name, r.phone, r.email, String(r.id), ...Object.values(attributionOf(r).utm || {})].some((v) => (v || '').toLowerCase().includes(needle))
     })
-  }, [all, status, account, lead, smsFilter, q])
+  }, [all, lastSms, status, account, lead, smsFilter, q])
   // The screen searches and filters on its own; this only pages what it kept.
   const table = useTable(visible, { resetKey: [status, account, lead, smsFilter, q].join('|') })
 
@@ -316,7 +335,7 @@ export default function AdminQuestionnaires() {
           </div>
           <div className="row" style={{ gap: 12, alignItems: 'center', fontSize: 13 }}>
             <span className="muted">
-              ارسال شد {fa(all.filter((r) => smsState(r) === 'sent').length)} · ناموفق {fa(all.filter((r) => smsState(r) === 'failed').length)}
+              ارسال شد {fa(all.filter((r) => smsState(r, lastSms) === 'sent').length)} · ناموفق {fa(all.filter((r) => smsState(r, lastSms) === 'failed').length)} · {smsCfg.enabled ? 'در صف ارسال' : 'ارسال نشده'} {fa(all.filter((r) => smsState(r, lastSms) === 'none').length)}
             </span>
             <button
               type="button"
@@ -455,11 +474,11 @@ export default function AdminQuestionnaires() {
                   </td>
                   <td>
                     <span
-                      className={SMS[smsState(r)].cls}
+                      className={SMS[smsState(r, lastSms)].cls}
                       style={{ whiteSpace: 'nowrap' }}
                       title={r.smsSentAt ? faDateTime(r.smsSentAt) : r.smsError || ''}
                     >
-                      {SMS[smsState(r)].label}
+                      {smsState(r, lastSms) === 'none' && !smsCfg?.enabled ? 'ارسال نشده' : SMS[smsState(r, lastSms)].label}
                       {r.smsCount > 1 ? ` (${fa(r.smsCount)} بار)` : ''}
                     </span>
                     {r.status === 'COMPLETED' && r.phone && (
