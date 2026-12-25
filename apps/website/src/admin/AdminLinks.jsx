@@ -39,8 +39,27 @@ function utmDateLabel(value) {
 const todayUtmDate = () => fieldToUtmDate(new DateObject({ calendar: persian, locale: persian_fa }).format('YYYY/MM/DD'))
 
 const SOURCES = ['instagram', 'telegram', 'whatsapp', 'eitaa', 'bale', 'rubika', 'youtube', 'aparat', 'sms', 'email', 'google', 'print']
-const MEDIUMS = ['story', 'post', 'reel', 'bio', 'direct', 'channel', 'group', 'ad', 'sms', 'banner', 'qr']
-const TARGETS = [['/questionnaire', 'پرسشنامه'], ['/', 'صفحه اصلی'], ['/courses', 'دوره‌ها'], ['/events', 'رویدادها'], ['/contact', 'تماس']]
+const MEDIUMS = ['story', 'post', 'reel', 'bio', 'direct', 'channel', 'group', 'ad', 'video', 'sms', 'newsletter', 'banner', 'qr']
+// The mediums that fit a source, offered first under the medium field.
+const MEDIUMS_BY_SOURCE = {
+  instagram: ['story', 'post', 'reel', 'bio', 'direct', 'ad'],
+  telegram: ['channel', 'group', 'direct', 'ad'],
+  whatsapp: ['direct', 'group', 'channel'],
+  eitaa: ['channel', 'group', 'direct'],
+  bale: ['channel', 'group', 'direct'],
+  rubika: ['channel', 'group', 'direct'],
+  youtube: ['video', 'bio', 'ad'],
+  aparat: ['video', 'bio', 'ad'],
+  sms: ['sms'],
+  email: ['newsletter'],
+  google: ['ad'],
+  print: ['banner', 'qr'],
+}
+const TARGETS = [['/questionnaire', 'پرسشنامه'], ['/', 'صفحه اصلی'], ['/courses', 'دوره‌ها'], ['/articles', 'مقالات'], ['/events', 'رویدادها'], ['/contact', 'تماس']]
+/** The target a page belongs under: /courses/forex → /courses. */
+const parentTarget = (target, subTargets) => Object.keys(subTargets).find((p) => target === p || target?.startsWith(`${p}/`)) || ''
+/** A Latin-only, URL-friendly form of a word, for a campaign name; '' when nothing Latin is left. */
+const slugish = (v) => String(v || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
 // Starting points for another website; the rest of the address is typed after them.
 const OTHER_SITES = [['https://t.me/', 'تلگرام'], ['https://instagram.com/', 'اینستاگرام'], ['https://wa.me/98', 'واتساپ'], ['https://youtube.com/', 'یوتیوب'], ['https://aparat.com/', 'آپارات'], [`${USER_PANEL_URL}/`, 'پنل کاربری']]
 const isExternal = (target) => Boolean(target) && !target.startsWith('/')
@@ -143,6 +162,20 @@ function UtmRow({ label, param, children }) {
   )
 }
 
+/** Small one-click values under a UTM field; the one already typed is not offered again. */
+function UtmChips({ values, current, onPick }) {
+  const seen = new Set()
+  const list = values.filter((v) => v && v !== current && !seen.has(v) && seen.add(v)).slice(0, 8)
+  if (!list.length) return null
+  return (
+    <div className="row" style={{ gap: 4, flexWrap: 'wrap', gridColumn: '2', marginTop: -2 }} dir="ltr">
+      {list.map((v) => (
+        <button key={v} type="button" onClick={() => onPick(v)} className="btn btn-outline btn-sm" style={{ fontSize: 11, padding: '1px 8px', minHeight: 0, height: 22, borderRadius: 999 }}>{v}</button>
+      ))}
+    </div>
+  )
+}
+
 function TagInput({ tags, onChange, known }) {
   const [draft, setDraft] = useState('')
   const add = (value) => {
@@ -193,9 +226,19 @@ function TagInput({ tags, onChange, known }) {
   )
 }
 
-function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, takenSlugs, error }) {
+function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, takenSlugs, error, subTargets = {}, utmHistory = {} }) {
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+  const pick = (key) => (value) => setForm({ ...form, [key]: value })
   const external = form.mode === 'other'
+  const parent = external ? '' : parentTarget(form.targetUrl, subTargets)
+  const subs = parent ? subTargets[parent] || [] : []
+  // UTM suggestions: what earlier links used first, then the usual values.
+  const source = (form.utmSource || '').toLowerCase()
+  const sourceSuggestions = [...(utmHistory.utmSource || []), ...SOURCES]
+  const mediumSuggestions = [...(MEDIUMS_BY_SOURCE[source] || []), ...(utmHistory.utmMedium || []), ...(source ? [] : MEDIUMS)]
+  const targetSlug = !external && parent && form.targetUrl !== parent ? slugish(form.targetUrl.slice(parent.length + 1)) : ''
+  const campaignSuggestions = [targetSlug, ...(form.tags || []).map(slugish), ...(utmHistory.utmCampaign || [])]
+  const contentSuggestions = [...(utmHistory.utmContent || []), form.utmMedium && `${slugish(form.utmMedium)}-1`]
   const finalUrl = preview(form)
   const utmOff = external && form.addUtm === false
 
@@ -261,9 +304,28 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, 
             <Input className={SM} value={form.targetUrl} onChange={set('targetUrl')} dir="ltr" required placeholder={external ? 'https://t.me/kiawosch' : '/questionnaire'} />
             <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
               {(external ? OTHER_SITES : TARGETS).map(([path, label]) => (
-                <button key={path} type="button" className={`btn btn-sm ${form.targetUrl === path ? 'btn-gold' : 'btn-outline'}`} style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => setForm({ ...form, targetUrl: path })}>{label}</button>
+                <button key={path} type="button" className={`btn btn-sm ${form.targetUrl === path || parent === path ? 'btn-gold' : 'btn-outline'}`} style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => setForm({ ...form, targetUrl: path })}>
+                  {label}
+                  {!external && subTargets[path]?.length > 0 && <span style={{ opacity: 0.7, fontSize: 10.5 }}> ({fa(subTargets[path].length)})</span>}
+                </button>
               ))}
             </div>
+            {subs.length > 0 && (
+              // The pages under the picked target: a click picks one, a second click goes back to the list page.
+              <div style={{ display: 'grid', gap: 6, padding: '8px 10px', borderRadius: 10, background: 'var(--bg-2)' }}>
+                <span className="muted" style={{ fontSize: 11 }}>یک صفحه را انتخاب کنید؛ با کلیک دوباره به <span dir="ltr">{parent}</span> برمی‌گردد.</span>
+                <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  {subs.map(([path, label]) => {
+                    const on = form.targetUrl === path
+                    return (
+                      <button key={path} type="button" aria-pressed={on} title={path} className={`btn btn-sm ${on ? 'btn-gold' : 'btn-outline'}`} style={{ fontSize: 11.5, padding: '3px 10px' }} onClick={() => setForm({ ...form, targetUrl: on ? parent : path })}>
+                        {on && <FiCheck size={12} />} {label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
             <span className="muted" style={{ fontSize: 11 }}>
               {external
                 ? 'آدرس سایت دیگر؛ بدون https:// هم قبول است (مثل t.me/kiawosch). کلیک همین‌جا شمرده می‌شود، اما بازدید از آن سایت در گزارش صفحات این سایت نمی‌آید.'
@@ -284,15 +346,19 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, 
             <div style={{ display: 'grid', gap: 8, opacity: utmOff ? 0.6 : 1 }}>
               <UtmRow label="منبع" param="utm_source">
                 <Input className={SM} value={form.utmSource} onChange={set('utmSource')} list="link-sources" dir="ltr" placeholder="instagram" />
+                <UtmChips values={sourceSuggestions} current={source} onPick={pick('utmSource')} />
               </UtmRow>
               <UtmRow label="رسانه" param="utm_medium">
                 <Input className={SM} value={form.utmMedium} onChange={set('utmMedium')} list="link-mediums" dir="ltr" placeholder="story" />
+                <UtmChips values={mediumSuggestions} current={(form.utmMedium || '').toLowerCase()} onPick={pick('utmMedium')} />
               </UtmRow>
               <UtmRow label="کمپین" param="utm_campaign">
                 <Input className={SM} value={form.utmCampaign} onChange={set('utmCampaign')} dir="ltr" placeholder="yalda" />
+                <UtmChips values={campaignSuggestions} current={form.utmCampaign} onPick={pick('utmCampaign')} />
               </UtmRow>
               <UtmRow label="محتوا" param="utm_content">
                 <Input className={SM} value={form.utmContent} onChange={set('utmContent')} dir="ltr" placeholder="video-1" />
+                <UtmChips values={contentSuggestions} current={form.utmContent} onPick={pick('utmContent')} />
               </UtmRow>
               <UtmRow label="کلیدواژه" param="utm_term">
                 <Input className={SM} value={form.utmTerm} onChange={set('utmTerm')} dir="ltr" />
@@ -401,7 +467,7 @@ function LinkStats({ link, onClose }) {
   )
 }
 
-export default function AdminLinks() {
+export default function AdminLinks({ subTargets = {} }) {
   const [links, setLinks] = useState(null)
   const [error, setError] = useState('')
   const [form, setForm] = useState(null)
@@ -459,6 +525,16 @@ export default function AdminLinks() {
   }, [links])
   const knownTags = useMemo(() => tagCounts.map(([t]) => t), [tagCounts])
   const takenSlugs = useMemo(() => new Set((links || []).map((l) => l.slug)), [links])
+  // The UTM values earlier links used, most used first, offered under each field of the form.
+  const utmHistory = useMemo(() => {
+    const out = {}
+    for (const key of ['utmSource', 'utmMedium', 'utmCampaign', 'utmContent']) {
+      const counts = new Map()
+      for (const l of links || []) if (l[key]) counts.set(l[key], (counts.get(l[key]) || 0) + 1)
+      out[key] = [...counts].sort((a, b) => b[1] - a[1]).map(([v]) => v)
+    }
+    return out
+  }, [links])
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()
@@ -510,7 +586,7 @@ export default function AdminLinks() {
         </div>
       )}
 
-      {form && <LinkForm form={form} setForm={setForm} onSave={save} onCancel={closeForm} saving={saving} origin={origin} knownTags={knownTags} takenSlugs={takenSlugs} error={error} />}
+      {form && <LinkForm form={form} setForm={setForm} onSave={save} onCancel={closeForm} saving={saving} origin={origin} knownTags={knownTags} takenSlugs={takenSlugs} error={error} subTargets={subTargets} utmHistory={utmHistory} />}
 
       {statsFor && <LinkStats key={statsFor.id} link={statsFor} onClose={() => setStatsFor(null)} />}
 

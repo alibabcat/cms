@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { FiCopy, FiCheck, FiExternalLink, FiSearch, FiSmartphone, FiShare, FiPlusSquare } from 'react-icons/fi'
+import { FiCopy, FiCheck, FiExternalLink, FiSearch, FiSmartphone, FiShare, FiPlusSquare, FiSun, FiMoon } from 'react-icons/fi'
 
 // The links page (app/[slug], e.g. /kia-links): each link with a button that copies its
 // address, ready to paste in a chat. Made to live on a phone's home screen.
@@ -96,6 +96,35 @@ function AddToHomeScreen() {
   )
 }
 
+/**
+ * Day/night switch: the page has no site header, so it carries its own. Same stored
+ * `theme-choice` as the header's toggle (public/theme-bootstrap.js applies it before
+ * paint), so a choice made here holds on the rest of the site and back.
+ */
+function ThemeToggle() {
+  const [theme, setTheme] = useState('dark')
+
+  useEffect(() => {
+    setTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark')
+  }, [])
+
+  function toggle() {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    document.documentElement.setAttribute('data-theme', next)
+    try {
+      localStorage.setItem('theme-choice', next)
+    } catch {}
+    setTheme(next)
+  }
+
+  const label = theme === 'dark' ? 'تغییر به حالت روز' : 'تغییر به حالت شب'
+  return (
+    <button type="button" className="lp-theme" onClick={toggle} title={label} aria-label={label}>
+      {theme === 'dark' ? <FiSun /> : <FiMoon />}
+    </button>
+  )
+}
+
 export default function LinksPageView({ title, description, links }) {
   const [copied, setCopied] = useState(null)
   const [failed, setFailed] = useState(false)
@@ -119,6 +148,7 @@ export default function LinksPageView({ title, description, links }) {
   return (
     <main className="lp">
       <header className="lp-head">
+        <ThemeToggle />
         <h1>{title}</h1>
         {description && <p>{description}</p>}
         <div className="lp-actions">
