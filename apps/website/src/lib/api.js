@@ -83,10 +83,11 @@ export async function clearSession() {
 }
 
 /**
- * Sign a student out here AND at the SSO. Leaving the SSO session alive would
- * sign the next person on a shared computer straight back in, as this student.
- * The API clears this site's cookies and sends the browser on to the SSO.
+ * Sign out here AND at the SSO. Leaving the SSO session alive would
+ * sign the next person on a shared computer straight back in, as this person.
+ * The API clears this site's cookies and sends the browser on to the SSO, which
+ * returns to the home page. `next`: where a sign-in with no SSO behind it goes.
  */
-export function signOut() {
-  window.location.assign('/api/auth/sso/logout')
+export function signOut(next = '/') {
+  window.location.assign(`/api/auth/sso/logout?next=${encodeURIComponent(next)}`)
 }

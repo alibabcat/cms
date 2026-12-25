@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { PanelRoleContext } from '@/admin/PanelRole.jsx'
-import { api, clearSession } from '@/lib/api.js'
+import { api, signOut } from '@/lib/api.js'
 import NavLink from '@/components/NavLink.jsx'
 import { ScrollArea } from '@/components/ui/scroll-area.jsx'
 import {
@@ -11,6 +11,7 @@ import {
   FiTrendingUp,
   FiFileText,
   FiShoppingBag,
+  FiUser,
   FiUsers,
   FiTag,
   FiSettings,
@@ -76,6 +77,10 @@ export default function AdminShell({ children }) {
   const pathname = usePathname()
   // { role, permissions } from /auth/me, once the server has answered.
   const [access, setAccess] = useState(null)
+  // Who is signed in, for the menu. A staff account's email is its username.
+  const [userName, setUserName] = useState('')
+  // The address the server sees them on, the one the panel's IP whitelist checks.
+  const [clientIp, setClientIp] = useState('')
   const [mobileOpen, setMobileOpen] = useState(false)
   // The session is an HttpOnly cookie the page cannot see, so the check runs
   // after mount; `authed` stays null until the server has answered.
@@ -91,6 +96,8 @@ export default function AdminShell({ children }) {
         if (cancelled) return
         if (me.permissions?.length) {
           setAccess({ role: me.role, permissions: me.permissions })
+          setUserName(me.name || me.phone || me.email || '')
+          setClientIp((me.clientIp || '').replace(/^::ffff:/, ''))
           setAuthed(true)
           return
         }
@@ -119,10 +126,18 @@ export default function AdminShell({ children }) {
 
   const links = access ? NAV.filter((n) => allowed(access, n)) : []
 
-  async function logout() {
-    await clearSession()
-    router.replace('/admin/login')
-  }
+  // A «کاربر پنل» signs in through the SSO, so signing out must end that session too.
+  const logout = () => signOut('/admin/login')
+
+  const currentUser = (userName || clientIp) && (
+    <div className="admin-user">
+      <FiUser />
+      <div className="admin-user-text">
+        {userName && <bdi title={userName}>{userName}</bdi>}
+        {clientIp && <small dir="ltr" title={clientIp}>IP: {clientIp}</small>}
+      </div>
+    </div>
+  )
 
   if (!authed) return null
 
@@ -172,6 +187,7 @@ export default function AdminShell({ children }) {
               </button>
             </div>
 
+            {currentUser}
             <ScrollArea className="admin-nav-scroll">
               <div className="admin-nav-links">
                 {links.map(({ href, exact, Icon, label }) => (
@@ -211,6 +227,7 @@ export default function AdminShell({ children }) {
           <span className="logo-badge" style={{ display: 'none' }}>ک</span>
           <span style={{ fontSize: 16 }}>پنل مدیریت</span>
         </div>
+        {currentUser}
         <ScrollArea className="admin-nav-scroll">
           <div className="admin-nav-links">
             {links.map(({ href, exact, Icon, label }) => (

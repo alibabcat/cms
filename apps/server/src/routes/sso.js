@@ -139,12 +139,13 @@ router.get('/callback', async (req, res) => {
 
 /**
  * End the SSO session too, so the next person on a shared computer is not signed
- * straight back in. Falls back to the home page when central logout does not apply.
+ * straight back in. When central logout does not apply (a panel password sign-in),
+ * goes to `next`, a path on this site, else the home page.
  */
 router.get('/logout', async (req, res) => {
   const hint = readCookie(req, SSO_ID_TOKEN_COOKIE)
   clearSessionCookies(res)
-  res.redirect((await endSessionUrl(hint)) || requestOrigin(req))
+  res.redirect((await endSessionUrl(hint)) || `${requestOrigin(req)}${safeNext(req.query.next) || '/'}`)
 })
 
 /**

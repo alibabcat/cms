@@ -1271,6 +1271,16 @@ tr:last-child td { border-bottom: none; }
 }
 .admin-side a svg { width: 17px; height: 17px; flex-shrink: 0; }
 .admin-side a:hover, .admin-side a.active { color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
+/* Who is signed in, above the links in the sidebar and the mobile drawer. */
+.admin-user {
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+  padding: 10px 14px; margin-bottom: 14px; border-radius: 8px;
+  border: 1px solid var(--border); font-weight: 700; font-size: 14px;
+}
+.admin-user svg { width: 17px; height: 17px; flex-shrink: 0; color: var(--green); }
+.admin-user-text { min-width: 0; display: grid; gap: 2px; }
+.admin-user-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-user small { color: var(--muted); font-weight: 500; font-size: 12px; text-align: right; }
 .admin-main { flex: 1; padding: 30px; text-align: right; }
 /* The nav links scroll inside a shadcn ScrollArea between the logo and the footer;
    the gap keeps the (inline-end) scrollbar off the links. */

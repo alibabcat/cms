@@ -128,7 +128,8 @@ router.post('/admin-login', async (req, res) => {
 })
 
 // ---------- Sign out (this site only) ----------
-// Students also end their SSO session via /api/auth/sso/logout.
+// Checkout's «change number» uses this. A full sign-out, from the dashboard or
+// /admin, is /api/auth/sso/logout, which ends the SSO session too.
 router.post('/logout', (req, res) => {
   clearSessionCookies(res)
   res.json({ ok: true })
