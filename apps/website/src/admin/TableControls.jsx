@@ -73,7 +73,7 @@ export function TableSearch({ table, value, onChange, placeholder = 'جستجو�
     <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'nowrap', ...style }}>
       <FiSearch className="muted" style={{ flexShrink: 0 }} />
       <div style={{ position: 'relative', width: '100%', maxWidth: 340 }}>
-        <Input className="h-9 text-sm md:text-sm" value={current} onChange={(e) => set(e.target.value)} placeholder={placeholder} style={{ paddingInlineEnd: current ? 32 : undefined }} />
+        <Input className="h-9 text-base md:text-sm" value={current} onChange={(e) => set(e.target.value)} placeholder={placeholder} style={{ paddingInlineEnd: current ? 32 : undefined }} />
         {current && (
           <button type="button" onClick={() => set('')} aria-label="پاک کردن جستجو" className="muted" style={{ position: 'absolute', insetInlineEnd: 8, top: '50%', transform: 'translateY(-50%)', border: 0, background: 'none', cursor: 'pointer', display: 'inline-flex' }}>
             <FiX />

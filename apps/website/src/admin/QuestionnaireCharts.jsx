@@ -182,7 +182,7 @@ export default function QuestionnaireCharts({ refreshKey }) {
         />
       </Panel>
 
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 16 }}>
         <Panel title="وضعیت پرسشنامه‌ها" sub={`از ${fa(stats.total)} پرسشنامه`}>
           <HBars total={stats.total} rows={STATUS_ROWS.map((s) => ({ ...s, count: stats.status[s.key] || 0 }))} />
         </Panel>
@@ -205,7 +205,7 @@ export default function QuestionnaireCharts({ refreshKey }) {
         )}
       </div>
 
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 16 }}>
         <Panel title="توزیع امتیاز کل" sub={`${fa(stats.status.COMPLETED)} پرسشنامهٔ تکمیل‌شده، در بازه‌های ۱۰ امتیازی · میانگین امتیاز کل ${fa(stats.averages.combined)}، آموزشی ${fa(stats.averages.education)}، فروش ${fa(stats.averages.sales)}`}>
           <Columns
             height={150}

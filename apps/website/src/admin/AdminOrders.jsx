@@ -336,8 +336,8 @@ export default function AdminOrders() {
         </Select>
 
         {/* Date range filter */}
-        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-          <FiCalendar style={{ color: 'var(--muted)' }} />
+        <div className="row" style={{ gap: 6, alignItems: 'center', maxWidth: '100%' }}>
+          <FiCalendar style={{ color: 'var(--muted)', flexShrink: 0 }} />
           <Input
             type="date"
             value={dateFrom}

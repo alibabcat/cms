@@ -64,7 +64,7 @@ export default function SsoLinkModal({ user, onClose, onLinked }) {
           </button>
         </div>
 
-        <div style={{ position: 'relative', zIndex: 3, fontSize: 13.5, display: 'grid', gap: 12 }}>
+        <div style={{ position: 'relative', zIndex: 3, fontSize: 13.5, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12 }}>
           <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.9, margin: 0 }}>
             اگر این شخص در SSO حساب دارد، آن را انتخاب کنید. در غیر این صورت «اتصال خودکار» حساب هم‌شماره را
             پیدا می‌کند و اگر نبود، با نام و شماره موبایل همین کاربر حساب جدید می‌سازد.
@@ -76,7 +76,7 @@ export default function SsoLinkModal({ user, onClose, onLinked }) {
           </div>
 
           <ScrollArea style={{ maxHeight: 280 }}>
-            <div style={{ display: 'grid', gap: 8, paddingInlineEnd: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 8, paddingInlineEnd: 12 }}>
               {searching && <div className="muted" style={{ fontSize: 12.5 }}>در حال جستجو در SSO...</div>}
               {!searching && accounts && accounts.length === 0 && (
                 <div className="muted" style={{ fontSize: 12.5 }}>کسی با این مشخصات در SSO نیست.</div>
@@ -88,7 +88,7 @@ export default function SsoLinkModal({ user, onClose, onLinked }) {
                     <div key={a.sub} className="card" style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <strong>{a.name}</strong>
-                        <div className="muted" style={{ fontSize: 12 }} dir="ltr">
+                        <div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }} dir="ltr">
                           {[a.phone, a.nationalId, a.email].filter(Boolean).join(' · ') || '—'}
                         </div>
                         {takenByOther && (

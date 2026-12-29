@@ -310,7 +310,7 @@ export default function AdminPageReport() {
             </Table>
           </Panel>
 
-          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 16 }}>
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 16 }}>
             <Panel title="کمپین × تاریخ لینک" sub="هر لینک منتشرشده: کمپین و utm_date آن">
               <Table head={['کمپین', 'تاریخ لینک', 'بازدیدکننده', 'بازدید', 'پرداخت', 'مبلغ']} empty={!report.campaignByDate.length}>
                 {report.campaignByDate.map((r) => (
@@ -340,7 +340,7 @@ export default function AdminPageReport() {
             </Panel>
           </div>
 
-          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 16 }}>
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 16 }}>
             <Panel title="صفحات" sub="«ورود» یعنی بازدید آن بازدیدکننده از همین صفحه شروع شده است؛ «زمان» میانگین زمانی است که هر بازدیدکننده صفحه را باز و جلوی چشم داشته، و «اسکرول» میانگین بیشترین عمقی که پایین رفته">
               <Table head={['صفحه', 'بازدیدکننده', 'بازدید', 'ورود', 'زمان', 'اسکرول']} empty={!report.pages.length}>
                 {report.pages.map((p) => (
@@ -369,7 +369,7 @@ export default function AdminPageReport() {
             </Panel>
           </div>
 
-          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 16 }}>
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 16 }}>
             <Panel title="کلیک‌ها" sub="لینک‌ها و دکمه‌ها: تماس، واتساپ، تلگرام، اینستاگرام، لینک‌های بیرونی، دانلود و ناوبری داخل سایت">
               <Table head={['نوع', 'متن', 'مقصد', 'بازدیدکننده', 'کلیک']} empty={!report.clicks?.length}>
                 {(report.clicks || []).map((c) => (

@@ -127,7 +127,8 @@ function CopyButton({ text, label = 'کپی' }) {
 }
 
 // Compact fields: the form holds a dozen of them, so the kit's 44px input is too tall here.
-const SM = 'h-9 px-3 text-sm md:text-sm'
+// 16px on a phone: iOS zooms the page into any smaller field on focus.
+const SM = 'h-9 px-3 text-base md:text-sm'
 
 function Field({ label, children, hint }) {
   return (
@@ -152,8 +153,8 @@ function Section({ title, children }) {
 /** A UTM parameter as one row: its name, then its value; the rows stack. */
 function UtmRow({ label, param, children }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(110px, 150px) 1fr', gap: 10, alignItems: 'center' }}>
-      <div style={{ fontSize: 12.5, lineHeight: 1.4 }}>
+    <div className="utm-row">
+      <div className="utm-row-label">
         {label}
         <div className="muted" dir="ltr" style={{ fontSize: 10.5, textAlign: 'end' }}>{param}</div>
       </div>
@@ -168,7 +169,7 @@ function UtmChips({ values, current, onPick }) {
   const list = values.filter((v) => v && v !== current && !seen.has(v) && seen.add(v)).slice(0, 8)
   if (!list.length) return null
   return (
-    <div className="row" style={{ gap: 4, flexWrap: 'wrap', gridColumn: '2', marginTop: -2 }} dir="ltr">
+    <div className="row utm-chips" dir="ltr">
       {list.map((v) => (
         <button key={v} type="button" onClick={() => onPick(v)} className="btn btn-outline btn-sm" style={{ fontSize: 11, padding: '1px 8px', minHeight: 0, height: 22, borderRadius: 999 }}>{v}</button>
       ))}
@@ -219,7 +220,7 @@ function TagInput({ tags, onChange, known }) {
           disabled={tags.length >= MAX_TAGS}
           placeholder={tags.length >= MAX_TAGS ? `حداکثر ${fa(MAX_TAGS)} برچسب` : 'مثلاً: یلدا، اینستاگرام'}
         />
-        <button type="button" className="btn btn-outline btn-sm" onClick={() => add(draft)} disabled={!draft.trim()}><FiPlus /> افزودن</button>
+        <button type="button" className="btn btn-outline btn-sm" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => add(draft)} disabled={!draft.trim()}><FiPlus /> افزودن</button>
       </div>
       <datalist id="link-tags">{suggestions.map((t) => <option key={t} value={t} />)}</datalist>
     </div>
@@ -263,19 +264,19 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, 
         role="dialog"
         aria-modal="true"
         aria-label={form.id ? `ویرایش /l/${form.slug}` : 'لینک کوتاه جدید'}
-        style={{ direction: 'rtl', textAlign: 'start', maxWidth: 620, padding: 0, display: 'flex', flexDirection: 'column', maxHeight: 'calc(100vh - 40px)', overflow: 'hidden' }}
+        style={{ direction: 'rtl', textAlign: 'start' }}
       >
-        <div className="row-between" style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)', gap: 10, position: 'relative', zIndex: 3 }}>
-          <strong style={{ fontSize: 16 }}>
+        <div className="link-modal-head">
+          <strong style={{ fontSize: 16, minWidth: 0, overflowWrap: 'anywhere' }}>
             {form.id ? <>ویرایش <span dir="ltr" style={{ fontFamily: 'monospace', color: 'var(--gold)' }}>/l/{form.slug}</span></> : 'لینک کوتاه جدید'}
           </strong>
-          <button type="button" onClick={onCancel} disabled={saving} className="btn-icon" style={{ width: 32, height: 32, fontSize: 15, borderRadius: 10 }} aria-label="بستن"><FiX /></button>
+          <button type="button" onClick={onCancel} disabled={saving} className="btn-icon" style={{ width: 36, height: 36, fontSize: 15, borderRadius: 10, flexShrink: 0 }} aria-label="بستن"><FiX /></button>
         </div>
 
-        {/* The site's scrollbar (shadcn ScrollArea), not the browser's. Its viewport inherits this
-            max height: the screen less the window's margin, header and footer. */}
-        <ScrollArea style={{ flex: '1 1 auto', minHeight: 0, maxHeight: 'calc(100vh - 170px)', position: 'relative', zIndex: 3 }}>
-        <div style={{ padding: '12px 20px 16px', display: 'grid', gap: 14 }}>
+        {/* The site's scrollbar (shadcn ScrollArea), not the browser's. It takes the height the
+            header and footer leave (.link-modal-scroll). */}
+        <ScrollArea className="link-modal-scroll">
+        <div className="link-modal-body">
           <div style={{ display: 'grid', gap: 10 }}>
             <Field label="عنوان (برای خودتان)">
               <Input className={SM} value={form.title} onChange={set('title')} placeholder="مثلاً: استوری یلدا — پرسشنامه" autoFocus={!form.id} />
@@ -297,7 +298,7 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, 
           </div>
 
           <Section title="مقصد">
-            <div className="row" style={{ gap: 6 }} role="tablist">
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} role="tablist">
               <button type="button" role="tab" aria-selected={!external} className={`btn btn-sm ${!external ? 'btn-gold' : 'btn-outline'}`} onClick={() => external && setForm({ ...form, mode: 'site', targetUrl: '/questionnaire', addUtm: true })}>صفحه‌ای از سایت</button>
               <button type="button" role="tab" aria-selected={external} className={`btn btn-sm ${external ? 'btn-gold' : 'btn-outline'}`} onClick={() => !external && setForm({ ...form, mode: 'other', targetUrl: '' })}><FiExternalLink /> سایت دیگر</button>
             </div>
@@ -364,7 +365,7 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, 
                 <Input className={SM} value={form.utmTerm} onChange={set('utmTerm')} dir="ltr" />
               </UtmRow>
               <UtmRow label="تاریخ انتشار" param="utm_date">
-                <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'nowrap' }}>
+                <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                   <JalaliDateInput
                     value={utmDateToField(form.utmDate)}
                     onChange={(v) => setForm({ ...form, utmDate: fieldToUtmDate(v) })}
@@ -401,7 +402,7 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, 
         </div>
         </ScrollArea>
 
-        <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', display: 'grid', gap: 8, position: 'relative', zIndex: 3 }}>
+        <div className="link-modal-foot">
           {error && <div className="alert alert-error" style={{ margin: 0, fontSize: 13 }}>{error}</div>}
           <div className="row" style={{ gap: 8 }}>
             <button className="btn btn-gold btn-sm" disabled={saving}><FiCheck /> {saving ? 'در حال ذخیره...' : form.id ? 'ذخیره تغییرات' : 'ساخت لینک کوتاه'}</button>
@@ -427,6 +428,8 @@ function LinkStats({ link, onClose }) {
   }, [link.id, days])
   const total = stats ? stats.daily.reduce((sum, d) => sum + d.clicks, 0) : 0
   return (
+    // .qviz defines the chart colours; without it the bars have none.
+    <div className="qviz">
     <Panel
       title={`کلیک‌های /l/${link.slug}`}
       sub={link.title || link.destination}
@@ -451,7 +454,7 @@ function LinkStats({ link, onClose }) {
             axisLabel={(b) => dayLabel(b.day)}
             readout={(b, rich) => rich ? <><strong>{dayLabel(b.day, { weekday: 'long', month: 'long', day: 'numeric' })}</strong> — <strong>{fa(b.clicks)}</strong> کلیک</> : `${dayLabel(b.day)}: ${fa(b.clicks)} کلیک`}
           />
-          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 16 }}>
             <div>
               <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>دستگاه</div>
               {stats.devices.length ? <HBars total={total} rows={stats.devices.map((d) => ({ key: d.device, label: DEVICE[d.device] || d.device || 'نامشخص', count: d.clicks }))} /> : <div className="empty">کلیکی نیست</div>}
@@ -464,6 +467,7 @@ function LinkStats({ link, onClose }) {
         </div>
       )}
     </Panel>
+    </div>
   )
 }
 
@@ -561,7 +565,7 @@ export default function AdminLinks({ subTargets = {} }) {
     <>
       <div className="row-between mb-2">
         <h2 style={{ fontSize: 24, fontWeight: 900 }}>لینک‌های کوتاه</h2>
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <Link className="btn btn-outline btn-sm" href="/admin/reports?tab=links"><FiBarChart2 /> گزارش به تفکیک عنوان و لینک</Link>
           <button className="btn btn-gold btn-sm" onClick={() => openForm({ ...empty })}><FiPlus /> لینک کوتاه جدید</button>
         </div>
@@ -578,7 +582,7 @@ export default function AdminLinks({ subTargets = {} }) {
         <div className="card mb-2" style={{ textAlign: 'start', borderColor: 'var(--gold)' }}>
           <div style={{ fontWeight: 900, marginBottom: 8 }}><FiLink style={{ verticalAlign: -2 }} /> لینک کوتاه ساخته شد</div>
           <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            <strong dir="ltr" style={{ fontSize: 18, color: 'var(--gold)' }}>{shortUrl(created.slug)}</strong>
+            <strong dir="ltr" style={{ fontSize: 18, color: 'var(--gold)', minWidth: 0, overflowWrap: 'anywhere' }}>{shortUrl(created.slug)}</strong>
             <CopyButton text={shortUrl(created.slug)} label="کپی لینک" />
             <button type="button" className="btn btn-outline btn-sm" onClick={() => setCreated(null)} aria-label="بستن"><FiX /></button>
           </div>
@@ -590,10 +594,12 @@ export default function AdminLinks({ subTargets = {} }) {
 
       {statsFor && <LinkStats key={statsFor.id} link={statsFor} onClose={() => setStatsFor(null)} />}
 
-      <div className="row mb-2" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <FiSearch className="muted" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جستجو در کد، عنوان، مقصد، UTM یا برچسب" style={{ maxWidth: 360 }} />
-        <div className="row" style={{ gap: 6, marginInlineStart: 'auto', alignItems: 'center' }}>
+      <div className="row-between mb-2" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 8, flex: '1 1 240px', maxWidth: 390 }}>
+          <FiSearch className="muted" style={{ flexShrink: 0 }} />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جستجو در کد، عنوان، مقصد، UTM یا برچسب" />
+        </div>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           <span className="muted" style={{ fontSize: 12.5 }}>مرتب‌سازی:</span>
           {[['newest', 'جدیدترین'], ['tags', 'برچسب'], ['clicks', 'بیشترین کلیک']].map(([key, label]) => (
             <button key={key} type="button" className={`btn btn-sm ${sort === key ? 'btn-gold' : 'btn-outline'}`} onClick={() => setSort(key)}>{label}</button>
@@ -633,7 +639,7 @@ export default function AdminLinks({ subTargets = {} }) {
             {table.rows.map((l) => (
               <tr key={l.id} style={l.active ? undefined : { opacity: 0.6 }}>
                 <td style={{ textAlign: 'start' }}>
-                  <strong dir="ltr" style={{ fontFamily: 'monospace', color: 'var(--gold)' }}>/l/{l.slug}</strong>
+                  <strong dir="ltr" style={{ fontFamily: 'monospace', color: 'var(--gold)', whiteSpace: 'nowrap' }}>/l/{l.slug}</strong>
                   {l.title && <div className="muted" style={{ fontSize: 12 }}>{l.title}</div>}
                   {l.tags?.length > 0 && (
                     <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
@@ -643,7 +649,7 @@ export default function AdminLinks({ subTargets = {} }) {
                     </div>
                   )}
                 </td>
-                <td dir="ltr" style={{ textAlign: 'left', maxWidth: 260, wordBreak: 'break-all', fontSize: 12 }}>
+                <td dir="ltr" style={{ textAlign: 'left', minWidth: 200, maxWidth: 260, wordBreak: 'break-all', fontSize: 12 }}>
                   {l.external && <span className="badge" dir="rtl" style={{ fontSize: 10.5, marginInlineEnd: 4 }} title="سایت دیگر">{hostOf(l.targetUrl)}</span>}
                   {l.external && l.addUtm === false && <span className="badge badge-fail" dir="rtl" style={{ fontSize: 10.5, marginInlineEnd: 4 }}>بدون UTM</span>}
                   {l.targetUrl} <a href={l.destination} target="_blank" rel="noreferrer" className="muted" title={l.destination}><FiExternalLink style={{ verticalAlign: -2 }} /></a>
