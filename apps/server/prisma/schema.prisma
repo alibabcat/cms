@@ -286,6 +286,7 @@ model QuestionnaireSubmission {
   smsSentAt      DateTime? // the latest send
   smsError       String?
   smsCount       Int       @default(0) // how many times it went out (an admin may resend)
+  smsFailures    Int       @default(0) // failed sends; the retry gives up after a few
   ip             String    @default("")
   userAgent      String    @default("")
   // { utm, landingPage, referrer } from the visitor's browser (lib/attribution.js),

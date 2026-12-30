@@ -69,3 +69,11 @@ test('the public list: published only, live and upcoming first by start, past ne
   assert.equal(out.past[0].id, '2026-11-08T12:00:00Z')
   assert.equal('published' in out.upcoming[0], false)
 })
+
+test('an image is https or a site path; http is refused (the site is https)', () => {
+  const base = { title: 'x', startsAt: '2026-12-25T20:00:00Z' }
+  assert.equal(s.cleanScheduleInput({ ...base, imageUrl: 'https://cdn.example/a.jpg' }).data.imageUrl, 'https://cdn.example/a.jpg')
+  assert.equal(s.cleanScheduleInput({ ...base, imageUrl: '/uploads/a.jpg' }).data.imageUrl, '/uploads/a.jpg')
+  assert.match(s.cleanScheduleInput({ ...base, imageUrl: 'http://cdn.example/a.jpg' }).error, /تصویر/)
+  assert.match(s.cleanScheduleInput({ ...base, imageUrl: 'javascript:alert(1)' }).error, /تصویر/)
+})

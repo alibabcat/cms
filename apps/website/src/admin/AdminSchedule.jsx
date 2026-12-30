@@ -50,9 +50,10 @@ function toForm(e) {
   }
 }
 
+// `liveUntil` comes from the server (its default length when no end is set).
 function statusOf(e, now = Date.now()) {
   const start = Date.parse(e.startsAt)
-  const end = e.endsAt ? Date.parse(e.endsAt) : start + 3 * 60 * 60 * 1000
+  const end = Date.parse(e.liveUntil || e.endsAt || e.startsAt)
   if (!e.published) return <span className="badge badge-fail">پیش‌نویس</span>
   if (now < start) return <span className="badge">پیش‌رو</span>
   if (now < end) return <span className="badge badge-gold">در حال برگزاری</span>
@@ -64,6 +65,12 @@ export default function AdminSchedule() {
   const [editing, setEditing] = useState(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  // Moves the status badges on as events start and end while the page is open.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(id)
+  }, [])
   const table = useTable(events, { text: (e) => [e.title, e.description, e.linkUrl] })
 
   function load() {
@@ -230,7 +237,7 @@ export default function AdminSchedule() {
                     <span className="muted">—</span>
                   )}
                 </td>
-                <td>{statusOf(e)}</td>
+                <td>{statusOf(e, now)}</td>
                 <td>
                   <div className="row" style={{ gap: 6 }}>
                     <button onClick={() => setEditing(toForm(e))} className="btn btn-outline btn-sm">

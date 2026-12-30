@@ -13,7 +13,7 @@ import {
   verifyIdToken,
   endSessionUrl,
 } from '../services/oidc.js'
-import { setSessionCookies, clearSessionCookies, readCookie, issueToken, SSO_ID_TOKEN_COOKIE } from '../lib/session.js'
+import { setSessionCookies, clearSessionCookies, readCookie, issueToken, setAfterSignOut, SSO_ID_TOKEN_COOKIE } from '../lib/session.js'
 import { requestOrigin, siteOriginOrNull, safeNext } from '../lib/site.js'
 import { handoffUrl } from './handoff.js'
 
@@ -139,13 +139,18 @@ router.get('/callback', async (req, res) => {
 
 /**
  * End the SSO session too, so the next person on a shared computer is not signed
- * straight back in. When central logout does not apply (a panel password sign-in),
- * goes to `next`, a path on this site, else the home page.
+ * straight back in. `next`, a path on this site, else the home page, is where it ends:
+ * directly when central logout does not apply (a panel password sign-in), else after
+ * the SSO, which returns to the home page, through a short-lived cookie (proxy.js).
  */
 router.get('/logout', async (req, res) => {
   const hint = readCookie(req, SSO_ID_TOKEN_COOKIE)
+  const next = safeNext(req.query.next) || '/'
   clearSessionCookies(res)
-  res.redirect((await endSessionUrl(hint)) || `${requestOrigin(req)}${safeNext(req.query.next) || '/'}`)
+  const central = await endSessionUrl(hint)
+  if (!central) return res.redirect(`${requestOrigin(req)}${next}`)
+  if (next !== '/') setAfterSignOut(res, next)
+  res.redirect(central)
 })
 
 /**

@@ -70,6 +70,22 @@ function paragraphs(text) {
 }
 
 /**
+ * A course's or gathering's address on the site, from the ERP: its `website.slug`, else
+ * its code, lower-cased. Only Latin letters, digits and single hyphens pass: a
+ * Persian (or any other) slug from the ERP is refused, and an item with neither a
+ * valid slug nor a valid code gets null and is left off the site. The same rule is
+ * in apps/server/src/lib/catalogue.js (erpSlug); keep the two in step.
+ */
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+export function erpSlug(product) {
+  for (const v of [product?.website?.slug, product?.code]) {
+    const s = String(v ?? '').trim().toLowerCase()
+    if (SLUG_RE.test(s)) return s
+  }
+  return null
+}
+
+/**
  * One ERP product in the shape the cards and course page read. The sales end date
  * comes from the product; everything on the page from `website`, which also
  * closes registration by hand (`closed`) or features the course.
@@ -83,7 +99,7 @@ export function toCourse(product, now = Date.now()) {
     id: product.id,
     // 'educational' or 'non_educational'; the courses page lists them in two sections.
     type: product.type === 'non_educational' ? 'non_educational' : 'educational',
-    slug: website.slug || String(product.code).toLowerCase(),
+    slug: erpSlug(product),
     title: product.name,
     excerpt,
     description: product.description || '',
@@ -130,7 +146,7 @@ export function toCourse(product, now = Date.now()) {
  */
 export async function getCourses({ featured, type, sort, limit } = {}) {
   // Hidden courses are already left out by the ERP; a دورهمی (event type meetup) is not a course.
-  let list = (await fetchErpCourses()).filter((p) => p.eventType !== 'meetup').map((p) => toCourse(p))
+  let list = (await fetchErpCourses()).filter((p) => p.eventType !== 'meetup').map((p) => toCourse(p)).filter((c) => c.slug)
   if (type) list = list.filter((c) => c.type === type)
   if (featured) list = list.filter((c) => c.featured)
   if (sort !== 'oldest') list = list.reverse()
@@ -173,7 +189,7 @@ export function toGathering(product) {
   const startsAt = tehranInstant(product.startDate, product.startTime)
   return {
     id: product.id,
-    slug: w.slug || String(product.code).toLowerCase(),
+    slug: erpSlug(product),
     title: product.name,
     excerpt: w.excerpt || product.description || '',
     tagline: w.tagline || '',
@@ -211,7 +227,7 @@ export function toGathering(product) {
 /** The ERP's gatherings, soonest first (undated last). */
 export async function getAllEvents() {
   const at = (e) => (e.startsAt ? Date.parse(e.startsAt) : Infinity)
-  return (await fetchErpCourses()).filter((p) => p.eventType === 'meetup').map(toGathering).sort((a, b) => at(a) - at(b))
+  return (await fetchErpCourses()).filter((p) => p.eventType === 'meetup').map(toGathering).filter((e) => e.slug).sort((a, b) => at(a) - at(b))
 }
 
 export async function getEventBySlugAll(slug) {

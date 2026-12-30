@@ -7,9 +7,11 @@ import { ScrollArea as ScrollAreaPrimitive } from "radix-ui"
 // Like Select, Radix falls back to "ltr" without a DirectionProvider, which would
 // park the scrollbar on the right of this RTL site. Default to "rtl".
 // Radix wraps the content in a `display: table` box, which grows to its widest row and
-// runs past the edge on a phone; `[&>div]:!block` keeps it as wide as the area.
+// runs past the edge on a phone; `[&>div]:!block` keeps it as wide as the area. That
+// rules out sideways scrolling, so `horizontal` keeps Radix's table box and adds the
+// horizontal bar, for content meant to be wider than the area (a wide table).
 // The bar uses `primary` (the site gold) so it follows the light/dark switch.
-function ScrollArea({ className, children, dir = "rtl", ...props }) {
+function ScrollArea({ className, children, dir = "rtl", horizontal = false, ...props }) {
   return (
     <ScrollAreaPrimitive.Root
       data-slot="scroll-area"
@@ -19,11 +21,12 @@ function ScrollArea({ className, children, dir = "rtl", ...props }) {
     >
       <ScrollAreaPrimitive.Viewport
         data-slot="scroll-area-viewport"
-        className="size-full max-h-[inherit] [&>div]:!block rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1"
+        className={cn("size-full max-h-[inherit] rounded-[inherit]", !horizontal && "[&>div]:!block", "transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1")}
       >
         {children}
       </ScrollAreaPrimitive.Viewport>
       <ScrollBar />
+      {horizontal && <ScrollBar orientation="horizontal" />}
       <ScrollAreaPrimitive.Corner />
     </ScrollAreaPrimitive.Root>
   )

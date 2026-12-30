@@ -54,10 +54,17 @@ export function fillQuestionnaireSms(text, { name, link }) {
     .trim()
 }
 
-function sentTodayCount() {
-  const dayStart = new Date()
-  dayStart.setHours(0, 0, 0, 0)
-  return prisma.questionnaireSubmission.count({ where: { smsSentAt: { gte: dayStart } } })
+/** Iran keeps +03:30 all year (no daylight saving since 2022). */
+const TEHRAN_OFFSET_MS = 3.5 * 3600_000
+const DAY_MS = 86400000
+/** Midnight in Tehran that starts the day `at` falls in: the daily caps count from it. */
+export function tehranDayStart(at = new Date()) {
+  const t = at.getTime() + TEHRAN_OFFSET_MS
+  return new Date(t - (((t % DAY_MS) + DAY_MS) % DAY_MS) - TEHRAN_OFFSET_MS)
+}
+
+function sentTodayCount(at = new Date()) {
+  return prisma.questionnaireSubmission.count({ where: { smsSentAt: { gte: tehranDayStart(at) } } })
 }
 
 async function autoSendBlocked(submission) {
@@ -95,7 +102,7 @@ export async function sendQuestionnaireSms(submission, { manual = false, again =
       where: { id: submission.id },
       data: r.sent
         ? { smsSentAt: new Date(), smsError: null, smsCount: { increment: 1 } }
-        : { smsError: String(r.error || 'ارسال نشد').slice(0, 300) },
+        : { smsError: String(r.error || 'ارسال نشد').slice(0, 300), smsFailures: { increment: 1 } },
     })
     return r
   } catch (e) {
@@ -113,6 +120,11 @@ const RETRY_GAP_MS = 30 * 60_000
 /** Rows completed longer ago than this are older rows: tried in the day only, a failed one once a day. */
 const FRESH_MS = 24 * 3600_000
 const RETRY_BATCH = 50
+/** After this many failed sends a row is no longer retried (a number the gateway keeps refusing); an admin can still send it. */
+export const QUESTIONNAIRE_SMS_MAX_FAILURES = 5
+/** Unsent rows read per page, and pages read per pass at most, so a pass stays bounded however big the table grows. */
+const RETRY_PAGE = 250
+const RETRY_PAGES = 4
 const DAY_HOURS = { from: 9, to: 21 }
 
 const tehranHour = (date) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tehran', hour: 'numeric', hourCycle: 'h23' }).format(date))
@@ -121,11 +133,36 @@ const phoneTail = (phone) => String(phone).replace(/\D/g, '').slice(-10)
 let retrying = false
 
 /**
+ * The latest SMS each of these rows' phones had, by the phone's last ten digits: only
+ * those phones, and only sends recent enough to make one of the rows a repeat.
+ */
+async function lastSentByPhone(rows) {
+  const tails = [...new Set(rows.map((r) => phoneTail(r.phone)).filter((t) => t.length === 10))]
+  const lastSent = new Map()
+  if (!tails.length) return lastSent
+  const oldest = Math.min(...rows.map((r) => r.completedAt.getTime()))
+  const had = await prisma.questionnaireSubmission.findMany({
+    where: {
+      smsSentAt: { gte: new Date(oldest - QUESTIONNAIRE_SMS_PHONE_DAYS * DAY_MS) },
+      OR: tails.map((tail) => ({ phone: { endsWith: tail } })),
+    },
+    select: { phone: true, smsSentAt: true },
+  })
+  for (const r of had) {
+    const tail = phoneTail(r.phone)
+    lastSent.set(tail, Math.max(lastSent.get(tail) || 0, r.smsSentAt.getTime()))
+  }
+  return lastSent
+}
+
+/**
  * Run every few minutes (index.js): completed submissions whose SMS never went out
  * (sending was off, gateway down, a failed send, the daily cap reached) are sent it
  * now, however old they are, newest first. Each goes through the automatic send, so
  * the per-phone limit and the daily cap still hold and an admin's later send is never
- * doubled. A repeat by a phone that already had its SMS is left alone. Never throws.
+ * doubled. A repeat by a phone that already had its SMS is left alone, and so is a row
+ * that failed QUESTIONNAIRE_SMS_MAX_FAILURES times. A pass reads at most
+ * RETRY_PAGES × RETRY_PAGE rows. Never throws.
  */
 export async function retryUnsentQuestionnaireSms({ now: at = new Date() } = {}) {
   if (retrying) return { sent: 0, skipped: true }
@@ -134,39 +171,41 @@ export async function retryUnsentQuestionnaireSms({ now: at = new Date() } = {})
     const cfg = await readQuestionnaireSms()
     if (!cfg.enabled || !cfg.text) return { sent: 0 }
     const now = at.getTime()
-    const [unsent, had, today] = await Promise.all([
-      prisma.questionnaireSubmission.findMany({
-        where: {
-          status: 'COMPLETED',
-          smsSentAt: null,
-          smsCount: 0,
-          phone: { not: '' },
-          completedAt: { lte: new Date(now - RETRY_AFTER_MS) },
-        },
-        select: { id: true, name: true, phone: true, smsSentAt: true, smsError: true, completedAt: true, updatedAt: true },
-        orderBy: { completedAt: 'desc' },
-      }),
-      prisma.questionnaireSubmission.findMany({ where: { smsSentAt: { not: null } }, select: { phone: true, smsSentAt: true } }),
-      sentTodayCount(),
-    ])
-    const lastSent = new Map()
-    for (const r of had) {
-      const tail = phoneTail(r.phone)
-      lastSent.set(tail, Math.max(lastSent.get(tail) || 0, r.smsSentAt.getTime()))
-    }
+    const today = await sentTodayCount(at)
     const hour = tehranHour(at)
     const daytime = hour >= DAY_HOURS.from && hour < DAY_HOURS.to
     let backlogLeft = daytime ? QUESTIONNAIRE_SMS_BACKLOG_CAP - today : 0
     const rows = []
-    for (const row of unsent) {
-      if (rows.length >= RETRY_BATCH) break
-      const completed = row.completedAt.getTime()
-      // A repeat: this phone had the SMS after this row, or in the days before it.
-      if ((lastSent.get(phoneTail(row.phone)) || 0) >= completed - QUESTIONNAIRE_SMS_PHONE_DAYS * 86400000) continue
-      const old = completed < now - FRESH_MS
-      if (row.smsError && row.updatedAt.getTime() > now - (old ? FRESH_MS : RETRY_GAP_MS)) continue
-      if (old && backlogLeft-- <= 0) continue
-      rows.push(row)
+    let cursor = null
+    for (let page = 0; page < RETRY_PAGES && rows.length < RETRY_BATCH; page++) {
+      const unsent = await prisma.questionnaireSubmission.findMany({
+        where: {
+          status: 'COMPLETED',
+          smsSentAt: null,
+          smsCount: 0,
+          smsFailures: { lt: QUESTIONNAIRE_SMS_MAX_FAILURES },
+          phone: { not: '' },
+          completedAt: { lte: new Date(now - RETRY_AFTER_MS) },
+        },
+        select: { id: true, name: true, phone: true, smsSentAt: true, smsError: true, completedAt: true, updatedAt: true },
+        orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
+        take: RETRY_PAGE,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      })
+      if (!unsent.length) break
+      cursor = unsent[unsent.length - 1].id
+      const lastSent = await lastSentByPhone(unsent)
+      for (const row of unsent) {
+        if (rows.length >= RETRY_BATCH) break
+        const completed = row.completedAt.getTime()
+        // A repeat: this phone had the SMS after this row, or in the days before it.
+        if ((lastSent.get(phoneTail(row.phone)) || 0) >= completed - QUESTIONNAIRE_SMS_PHONE_DAYS * DAY_MS) continue
+        const old = completed < now - FRESH_MS
+        if (row.smsError && row.updatedAt.getTime() > now - (old ? FRESH_MS : RETRY_GAP_MS)) continue
+        if (old && backlogLeft-- <= 0) continue
+        rows.push(row)
+      }
+      if (unsent.length < RETRY_PAGE) break
     }
     let sent = 0
     for (const row of rows) {

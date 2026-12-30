@@ -10,6 +10,10 @@ import { NextResponse } from 'next/server'
  * CHECKOUT_ORIGIN is read at runtime (the proxy runs on the Node.js runtime), so it can
  * be changed without a rebuild.
  *
+ * / (the home page): where the SSO returns after a sign-out that ended there. When the
+ * API left a page to go back to (kw_after_signout, apps/server/src/lib/session.js),
+ * the visitor is sent on to it once and the cookie is dropped.
+ *
  * /test and everything under it: a sandbox (app/(site)/test/layout.jsx). Crawlers and
  * other bots that say so in their User-Agent get a bare 404, on every host.
  */
@@ -25,8 +29,26 @@ function isSandbox(pathname) {
   return pathname === '/test' || pathname.startsWith('/test/')
 }
 
+const AFTER_SIGN_OUT_COOKIE = 'kw_after_signout'
+// A path on this site only: never `//host` or `/\host`, which browsers read as another site.
+const isSitePath = (v) => typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\') && v !== '/'
+
 export function proxy(request) {
   const { pathname, search } = request.nextUrl
+
+  if (pathname === '/') {
+    const back = request.cookies.get(AFTER_SIGN_OUT_COOKIE)?.value
+    if (!back) return NextResponse.next()
+    let target = null
+    try {
+      target = isSitePath(decodeURIComponent(back)) ? new URL(decodeURIComponent(back), request.url) : null
+    } catch {
+      target = null
+    }
+    const res = target && target.origin === request.nextUrl.origin ? NextResponse.redirect(target, 307) : NextResponse.next()
+    res.cookies.delete(AFTER_SIGN_OUT_COOKIE)
+    return res
+  }
 
   if (isSandbox(pathname)) {
     const ua = request.headers.get('user-agent') || ''
@@ -57,5 +79,5 @@ export function proxy(request) {
 }
 
 export const config = {
-  matcher: ['/checkout', '/checkout/:path*', '/payment', '/payment/:path*', '/test', '/test/:path*'],
+  matcher: ['/', '/checkout', '/checkout/:path*', '/payment', '/payment/:path*', '/test', '/test/:path*'],
 }

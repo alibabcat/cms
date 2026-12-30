@@ -74,3 +74,12 @@ test('helpers', () => {
   assert.equal(eventIdOf({ eventId: null, erpEventId: 'g' }), 'g')
   assert.equal(eventIdOf({ eventId: null, erpEventId: null }), null)
 })
+
+test('an ERP slug is Latin only: a Persian one falls back to the code, and with neither the item has no slug', async () => {
+  const { erpSlug } = await import('../src/lib/catalogue.js')
+  assert.equal(erpSlug({ code: 'EV1', website: { slug: ' Dorehami-2 ' } }), 'dorehami-2')
+  assert.equal(erpSlug({ code: 'EV1', website: { slug: 'دورهمی-آذر' } }), 'ev1')
+  assert.equal(erpSlug({ code: 'EV1', website: { slug: 'a b' } }), 'ev1')
+  assert.equal(erpSlug({ code: 'کد', website: { slug: 'دورهمی' } }), null)
+  assert.equal(erpSlug({ code: 'EV1' }), 'ev1')
+})

@@ -172,6 +172,22 @@ export function tehranInstant(date, time) {
 }
 
 /**
+ * A course's or gathering's address on the site, from the ERP: its `website.slug`, else
+ * its code, lower-cased. Only Latin letters, digits and single hyphens pass: a
+ * Persian (or any other) slug from the ERP is refused, and an item with neither a
+ * valid slug nor a valid code gets null and is left off the site. The same rule is
+ * in apps/website/src/lib/courses.js (erpSlug); keep the two in step.
+ */
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+export function erpSlug(product) {
+  for (const v of [product?.website?.slug, product?.code]) {
+    const s = String(v ?? '').trim().toLowerCase()
+    if (SLUG_RE.test(s)) return s
+  }
+  return null
+}
+
+/**
  * A gathering defined in the ERP: a non-educational product whose event type is
  * meetup, its page in `website.gathering` (erp-api catalog/website-content.ts).
  * Its id is the ERP product id, so it is never mistaken for an events.json one.
@@ -182,7 +198,7 @@ export function toErpEvent(p) {
   const startsAt = tehranInstant(p.startDate, p.startTime)
   return {
     id: p.id,
-    slug: w.slug || String(p.code).toLowerCase(),
+    slug: erpSlug(p),
     title: p.name,
     excerpt: w.excerpt || p.description || '',
     image: erpAsset(p.imageUrl),
@@ -204,7 +220,7 @@ export function toErpEvent(p) {
 
 async function erpEvents() {
   try {
-    return (await erpGatheringProducts()).map(toErpEvent)
+    return (await erpGatheringProducts()).map(toErpEvent).filter((e) => e.slug)
   } catch (e) {
     console.warn('[events] ERP gatherings unavailable:', e.message)
     return []

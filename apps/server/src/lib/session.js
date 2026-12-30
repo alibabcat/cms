@@ -31,6 +31,18 @@ function cookieOptions() {
   }
 }
 
+/**
+ * Where a sign-out ending at the SSO goes back to: the SSO always returns to its one
+ * registered address (the home page), and the website's proxy.js sends the visitor
+ * on to this path, once. Only a path on this site (safeNext), and short-lived.
+ */
+export const AFTER_SIGN_OUT_COOKIE = 'kw_after_signout'
+const AFTER_SIGN_OUT_MAX_AGE_MS = 5 * 60 * 1000
+
+export function setAfterSignOut(res, path) {
+  res.cookie(AFTER_SIGN_OUT_COOKIE, path, { ...cookieOptions(), maxAge: AFTER_SIGN_OUT_MAX_AGE_MS })
+}
+
 export function issueToken(user) {
   return jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '14d' })
 }

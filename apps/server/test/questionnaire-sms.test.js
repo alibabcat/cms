@@ -12,7 +12,7 @@ process.env.JWT_SECRET ||= 'test'
 const { test, beforeEach } = await import('node:test')
 const assert = (await import('node:assert/strict')).default
 const { prisma } = await import('../src/config.js')
-const { sendQuestionnaireSms, fillQuestionnaireSms, safeSmsName, retryUnsentQuestionnaireSms, QUESTIONNAIRE_SMS_DAILY_CAP, QUESTIONNAIRE_SMS_BACKLOG_CAP } = await import('../src/lib/questionnaire-sms.js')
+const { sendQuestionnaireSms, fillQuestionnaireSms, safeSmsName, retryUnsentQuestionnaireSms, tehranDayStart, QUESTIONNAIRE_SMS_DAILY_CAP, QUESTIONNAIRE_SMS_BACKLOG_CAP, QUESTIONNAIRE_SMS_MAX_FAILURES } = await import('../src/lib/questionnaire-sms.js')
 
 let settings = {}
 const updates = []
@@ -23,6 +23,8 @@ let lastFindFirst = null
 let unsent = []
 let lastFindMany = null
 let sentRows = []
+let lastHadQuery = null
+let lastCount = null
 Object.defineProperty(prisma, 'setting', {
   configurable: true,
   value: {
@@ -35,9 +37,9 @@ Object.defineProperty(prisma, 'questionnaireSubmission', {
   value: {
     update: async ({ where, data }) => { updates.push({ id: where.id, ...data }); return { id: where.id, ...data } },
     findFirst: async (args) => { lastFindFirst = args; return recentForPhone },
-    count: async () => sentToday,
+    count: async (args) => { lastCount = args; return sentToday },
     findMany: async (args) => {
-      if (args.where.smsSentAt !== null) return sentRows
+      if (args.where.smsSentAt !== null) { lastHadQuery = args; return sentRows }
       lastFindMany = args
       return unsent
     },
@@ -51,7 +53,7 @@ globalThis.fetch = async (url, init) => {
 const row = { id: 3, name: 'سارا', phone: '09121234567', smsSentAt: null }
 const on = { ippanelApiKey: 'k', ippanelSender: '3000', questionnaireSmsEnabled: 'true', questionnaireSmsLink: 'https://x.test/a', questionnaireSmsText: '{name} عزیز، {link}' }
 
-beforeEach(() => { updates.length = 0; sent = []; recentForPhone = null; sentToday = 0; lastFindFirst = null; unsent = []; lastFindMany = null; sentRows = [] })
+beforeEach(() => { updates.length = 0; sent = []; recentForPhone = null; sentToday = 0; lastFindFirst = null; unsent = []; lastFindMany = null; sentRows = []; lastHadQuery = null; lastCount = null })
 
 test('the name in the SMS carries no link, number or placeholder, and is short', () => {
   assert.equal(safeSmsName('سارا'), 'سارا')
@@ -206,4 +208,37 @@ test('retry: the per-phone limit and the daily cap still hold', async () => {
   const r = await retryUnsentQuestionnaireSms({ now: NOON })
   assert.equal(r.sent, 0)
   assert.equal(sent.length, 0)
+})
+
+test('a failed send is counted on the row', async () => {
+  settings = { questionnaireSmsEnabled: 'true', questionnaireSmsText: 'سلام' }
+  delete process.env.IPPANEL_API_KEY
+  await sendQuestionnaireSms(row)
+  assert.deepEqual(updates[0].smsFailures, { increment: 1 })
+})
+
+test('retry: a row that failed too many times is no longer read, and a pass is bounded', async () => {
+  settings = on
+  unsent = [{ ...row, completedAt: ago(1) }]
+  await retryUnsentQuestionnaireSms({ now: NOON })
+  assert.deepEqual(lastFindMany.where.smsFailures, { lt: QUESTIONNAIRE_SMS_MAX_FAILURES })
+  assert.ok(lastFindMany.take > 0 && lastFindMany.take <= 500)
+})
+
+test('retry: past sends are read only for the phones being retried, and only recent enough ones', async () => {
+  settings = on
+  unsent = [{ ...row, completedAt: ago(24 * 40) }, { ...row, id: 4, phone: '+98 912 999 8877', completedAt: ago(1) }]
+  await retryUnsentQuestionnaireSms({ now: NOON })
+  assert.deepEqual(lastHadQuery.where.OR, [{ phone: { endsWith: '9121234567' } }, { phone: { endsWith: '9129998877' } }])
+  assert.equal(lastHadQuery.where.smsSentAt.gte.getTime(), ago(24 * 70).getTime())
+})
+
+test('the daily cap counts from midnight in Tehran', async () => {
+  // 00:10 on the 23rd in Tehran is 20:40 UTC on the 22nd.
+  assert.equal(tehranDayStart(new Date('2026-12-22T20:40:00Z')).toISOString(), '2026-12-22T20:30:00.000Z')
+  assert.equal(tehranDayStart(NOON).toISOString(), '2026-12-22T20:30:00.000Z')
+  assert.equal(tehranDayStart(new Date('2026-12-22T20:20:00Z')).toISOString(), '2026-12-21T20:30:00.000Z')
+  settings = on
+  await retryUnsentQuestionnaireSms({ now: NOON })
+  assert.equal(lastCount.where.smsSentAt.gte.toISOString(), '2026-12-22T20:30:00.000Z')
 })

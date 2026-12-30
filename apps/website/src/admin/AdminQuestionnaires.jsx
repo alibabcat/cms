@@ -225,7 +225,12 @@ export default function AdminQuestionnaires() {
 
   async function toggleSms() {
     const enabled = !smsCfg?.enabled
-    if (!window.confirm(enabled ? 'ارسال خودکار پیامک به هر کسی که پرسشنامه را کامل کند روشن شود؟' : 'ارسال خودکار پیامک پرسشنامه خاموش شود؟')) return
+    // Switching on also sends to everyone who completed it while it was off (the server's retry).
+    const waiting = all.filter((r) => ['none', 'failed'].includes(smsState(r, lastSms))).length
+    const backlog = waiting
+      ? `\n\n${fa(waiting)} نفر که پرسشنامه را کامل کرده‌اند و هنوز پیامک نگرفته‌اند هم پیامک می‌گیرند (قدیمی‌ترها روزانه حداکثر ${fa(200)} پیامک، ساعت ۹ تا ۲۱).`
+      : ''
+    if (!window.confirm(enabled ? `ارسال خودکار پیامک به هر کسی که پرسشنامه را کامل کند روشن شود؟${backlog}` : 'ارسال خودکار پیامک پرسشنامه خاموش شود؟')) return
     setSmsBusy('toggle')
     setNotice('')
     setError('')

@@ -306,6 +306,7 @@ const ADMIN_LIST_FIELDS = {
   smsSentAt: true,
   smsError: true,
   smsCount: true,
+  smsFailures: true,
   createdAt: true,
   updatedAt: true,
   completedAt: true,

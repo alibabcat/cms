@@ -29,6 +29,12 @@ export function cleanLink(v) {
   }
 }
 
+/** An image: https or a path on this site only, so the https page never loads it over http. */
+export function cleanImage(v) {
+  const s = cleanLink(v)
+  return s.startsWith('/') || s.startsWith('https:') ? s : ''
+}
+
 /** The admin form, cleaned: `{ data }`, or `{ error }` in Persian for the form. */
 export function cleanScheduleInput(body = {}) {
   const title = text(body.title, 200)
@@ -42,7 +48,8 @@ export function cleanScheduleInput(body = {}) {
 
   const linkUrl = cleanLink(body.linkUrl)
   if (text(body.linkUrl, 2000) && !linkUrl) return { error: 'لینک رویداد باید با https:// یا / شروع شود' }
-  const imageUrl = cleanLink(body.imageUrl)
+  const imageUrl = cleanImage(body.imageUrl)
+  if (text(body.imageUrl, 2000) && !imageUrl) return { error: 'نشانی تصویر باید با https:// یا / شروع شود' }
 
   return {
     data: {
