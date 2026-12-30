@@ -6,6 +6,7 @@
     "dev": "partytown copylib public/~partytown --silent && node --env-file-if-exists=../../.env scripts/next.mjs dev",
     "build": "partytown copylib public/~partytown --silent && next build",
     "start": "node --env-file-if-exists=../../.env scripts/next.mjs start",
+    "test": "node --test \"test/*.test.mjs\"",
     "codemap": "mkdir -p .codemap && run-s codemap:txt codemap:mmd",
     "codemap:txt": "depcruise src --config ../../.dependency-cruiser.cjs --ts-config jsconfig.json --output-type text --output-to .codemap/website.txt",
     "codemap:mmd": "depcruise src --config ../../.dependency-cruiser.cjs --ts-config jsconfig.json --output-type mermaid --output-to .codemap/website.mmd"
