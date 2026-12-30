@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { FiCheck, FiPlus, FiTrash2, FiArrowUp, FiArrowDown, FiCopy, FiExternalLink } from 'react-icons/fi'
 import { Input } from '@/components/ui/input'
 
@@ -9,6 +9,12 @@ import { Input } from '@/components/ui/input'
 
 const PREFIX = '/'
 const blank = { title: '', url: '' }
+
+// Rows carry a key of their own (never saved) so a moved row keeps its DOM node and can
+// slide to its new place instead of the rows' contents being swapped in place.
+let lastKey = 0
+const newKey = () => `lp${++lastKey}`
+const SLIDE = { duration: 240, easing: 'cubic-bezier(.2,.7,.3,1)' }
 
 function parse(value) {
   try {
@@ -23,11 +29,66 @@ export default function LinksPageSettings({ value, onChange, onSubmit, saving })
   const page = parse(value)
   const set = (patch) => onChange(JSON.stringify({ ...page, ...patch }))
   const setLink = (i, patch) => set({ links: page.links.map((l, j) => (j === i ? { ...l, ...patch } : l)) })
+
+  // One key per link, kept in step with the list (a load from the server replaces it).
+  const keys = useRef([])
+  while (keys.current.length < page.links.length) keys.current.push(newKey())
+  keys.current.length = page.links.length
+
+  // FLIP: note where each row is, change the list, then slide every row from its old place.
+  const rows = useRef(new Map())
+  const before = useRef(null)
+  const moved = useRef(null)
+  const snapshot = () => {
+    before.current = new Map([...rows.current].map(([k, el]) => [k, el.getBoundingClientRect().top]))
+  }
+  useLayoutEffect(() => {
+    const prev = before.current
+    if (!prev) return
+    before.current = null
+    const lead = moved.current
+    moved.current = null
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    for (const [k, el] of rows.current) {
+      const top = prev.get(k)
+      if (top == null) continue
+      const dy = top - el.getBoundingClientRect().top
+      if (!dy) continue
+      if (k === lead) {
+        // The row that was moved rides above the others, lifted a little.
+        el.style.position = 'relative'
+        el.style.zIndex = '1'
+        el.animate(
+          [
+            { transform: `translateY(${dy}px)`, boxShadow: '0 0 0 rgba(0,0,0,0)' },
+            { transform: `translateY(${dy / 2}px) scale(1.02)`, boxShadow: '0 8px 24px rgba(0,0,0,.25)', offset: 0.5 },
+            { transform: 'none', boxShadow: '0 0 0 rgba(0,0,0,0)' },
+          ],
+          SLIDE,
+        ).onfinish = () => {
+          el.style.position = ''
+          el.style.zIndex = ''
+        }
+      } else {
+        el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], SLIDE)
+      }
+    }
+  })
+
   const move = (i, by) => {
+    snapshot()
+    moved.current = keys.current[i]
     const links = [...page.links]
     const [row] = links.splice(i, 1)
     links.splice(i + by, 0, row)
+    const [key] = keys.current.splice(i, 1)
+    keys.current.splice(i + by, 0, key)
     set({ links })
+  }
+  const remove = (i) => {
+    snapshot()
+    keys.current.splice(i, 1)
+    set({ links: page.links.filter((_, j) => j !== i) })
   }
 
   const [origin, setOrigin] = useState('')
@@ -83,18 +144,27 @@ export default function LinksPageSettings({ value, onChange, onSubmit, saving })
       <div className="field">
         <label>لینک‌ها ({page.links.length.toLocaleString('fa-IR')})</label>
         <div style={{ display: 'grid', gap: 8 }}>
-          {page.links.map((l, i) => (
-            <div key={i} className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: 8, border: '1px solid var(--border)', borderRadius: 10 }}>
+          {page.links.map((l, i) => {
+            const k = keys.current[i]
+            return (
+            <div
+              key={k}
+              ref={(el) => {
+                if (el) rows.current.set(k, el)
+                else rows.current.delete(k)
+              }}
+              className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: 8, border: '1px solid var(--border)', borderRadius: 10 }}>
               <span className="muted" style={{ width: 22, textAlign: 'center', fontSize: 12 }}>{(i + 1).toLocaleString('fa-IR')}</span>
               <Input value={l.title} onChange={(e) => setLink(i, { title: e.target.value })} placeholder="عنوان، مثل کانال تلگرام" style={{ flex: '1 1 180px' }} aria-label={`عنوان لینک ${i + 1}`} />
               <Input dir="ltr" value={l.url} onChange={(e) => setLink(i, { url: e.target.value })} placeholder="https://t.me/kiawosch" style={{ flex: '2 1 240px' }} aria-label={`آدرس لینک ${i + 1}`} />
               <div className="row" style={{ gap: 4 }}>
                 <button type="button" className="btn btn-outline btn-sm" disabled={i === 0} onClick={() => move(i, -1)} title="بالاتر"><FiArrowUp /></button>
                 <button type="button" className="btn btn-outline btn-sm" disabled={i === page.links.length - 1} onClick={() => move(i, 1)} title="پایین‌تر"><FiArrowDown /></button>
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => set({ links: page.links.filter((_, j) => j !== i) })} title="حذف"><FiTrash2 /></button>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => remove(i)} title="حذف"><FiTrash2 /></button>
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
         <button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 10 }} onClick={() => set({ links: [...page.links, { ...blank }] })}>
           <FiPlus /> افزودن لینک
