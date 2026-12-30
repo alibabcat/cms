@@ -43,21 +43,36 @@ export function s3Client() {
   return client
 }
 
-/** Only plain file names like the ones uploads.js generates: no paths, no traversal. */
+/** The folder a new upload goes in, from its extension: images, videos or captions. */
+export function uploadFolder(ext) {
+  const e = String(ext).toLowerCase()
+  if (e === '.mp4' || e === '.webm') return 'videos'
+  if (e === '.vtt') return 'captions'
+  return 'images'
+}
+export const UPLOAD_FOLDERS = ['images', 'videos', 'captions']
+
+/**
+ * Only names like the ones uploads.js generates: a plain file name, optionally inside
+ * one of UPLOAD_FOLDERS (files from before the folders sit at the top). No traversal.
+ */
 export function isStoredName(name) {
-  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/.test(name) && !name.includes('..')
+  const parts = String(name).split('/')
+  if (parts.length > 2 || (parts.length === 2 && !UPLOAD_FOLDERS.includes(parts[0]))) return false
+  const file = parts[parts.length - 1]
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/.test(file) && !file.includes('..')
 }
 
 export const objectKey = (name) => `${S3.prefix}${name}`
 
-/** Move a file multer wrote to disk into the bucket, then remove the local copy. */
-export async function storeUploadedFile(file) {
+/** Move a file multer wrote to disk into the bucket under `name` (folder/file), then remove the local copy. */
+export async function storeUploadedFile(file, name = file.filename) {
   if (!s3Enabled()) return
   const { size } = await fs.promises.stat(file.path)
   await s3Client().send(
     new PutObjectCommand({
       Bucket: S3.bucket,
-      Key: objectKey(file.filename),
+      Key: objectKey(name),
       Body: fs.createReadStream(file.path),
       ContentLength: size,
       ContentType: file.mimetype || 'application/octet-stream',

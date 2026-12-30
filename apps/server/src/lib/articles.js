@@ -39,7 +39,15 @@ function parseState(value) {
   return state && typeof state === 'object' && state.root?.type === 'root' ? state : null
 }
 
-const TEXT_FIELDS = ['title', 'excerpt', 'cover', 'author', 'tags']
+const TEXT_FIELDS = ['title', 'excerpt', 'cover', 'author', 'tags', 'seoTitle', 'seoDescription', 'ogImage']
+
+/** A slug in plain English: lower-case letters, digits and single hyphens; null if anything else is in it. */
+export function englishSlug(value) {
+  const s = String(value).trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s) ? s : null
+}
+
+const SLUG_ERROR = 'نامک فقط با حروف انگلیسی، عدد و خط تیره نوشته می‌شود'
 
 /**
  * The admin's form, reduced to what an article may hold. `partial` (an edit) lets any
@@ -62,8 +70,14 @@ export function cleanArticleInput(body = {}, { partial = false } = {}) {
   if (body.published !== undefined) data.published = body.published === true || body.published === 'true' || body.published === 1 || body.published === '1'
 
   const slug = body.slug ? String(body.slug).trim() : ''
-  if (slug) data.slug = slugify(slug)
-  else if (!partial) data.slug = slugify(data.title) // an edit keeps its address
+  if (slug) {
+    data.slug = englishSlug(slug)
+    if (!data.slug) return { error: SLUG_ERROR }
+  } else if (!partial) {
+    // A new article without a slug takes it from an English title; an edit keeps its address.
+    data.slug = englishSlug(data.title)
+    if (!data.slug) return { error: 'نامک انگلیسی الزامی است' }
+  }
   return { data }
 }
 
@@ -75,5 +89,6 @@ export function articleSummary(row) {
 
 /** One public article: the summary plus the parsed editor state (null when there is none). */
 export function articleDetail(row) {
-  return { ...articleSummary(row), contentJson: row.contentJson ? parseState(row.contentJson) : null }
+  const { seoTitle = '', seoDescription = '', ogImage = '' } = row
+  return { ...articleSummary(row), seoTitle, seoDescription, ogImage, contentJson: row.contentJson ? parseState(row.contentJson) : null }
 }

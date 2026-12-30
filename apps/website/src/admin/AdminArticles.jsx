@@ -31,7 +31,16 @@ const empty = {
   cover: '',
   author: 'تیم کیاوش',
   tags: '',
+  seoTitle: '',
+  seoDescription: '',
+  ogImage: '',
   published: true,
+}
+
+/** Shown under an SEO field: length against what search results usually show. */
+function Count({ value, max }) {
+  const n = (value || '').length
+  return <small style={{ color: n > max ? 'var(--danger, #c0392b)' : 'var(--muted)', fontSize: 12 }}>{n} / {max} نویسه</small>
 }
 
 export default function AdminArticles() {
@@ -64,8 +73,8 @@ export default function AdminArticles() {
     setError('')
     try {
       // Only the article's own fields; the server keeps `content` (plain text) itself.
-      const { id, title, slug, excerpt, cover, author, tags, published, contentJson } = editing
-      const body = { title, slug, excerpt, cover, author, tags, published, contentJson: parseState(contentJson) }
+      const { id, title, slug, excerpt, cover, author, tags, seoTitle, seoDescription, ogImage, published, contentJson } = editing
+      const body = { title, slug, excerpt, cover, author, tags, seoTitle, seoDescription, ogImage, published, contentJson: parseState(contentJson) }
       if (id) await api.put(`/articles/${id}`, body)
       else await api.post('/articles', body)
       setEditing(null)
@@ -102,6 +111,23 @@ export default function AdminArticles() {
           <div className="field">
             <label>عنوان مقاله *</label>
             <Input value={editing.title} onChange={set('title')} placeholder="مثلا: حد ضرر بهینه در معاملات طلا" required />
+          </div>
+
+          <div className="field">
+            <label htmlFor="article-slug">نامک (آدرس انگلیسی) *</label>
+            <Input
+              id="article-slug"
+              dir="ltr"
+              value={editing.slug}
+              onChange={set('slug')}
+              placeholder="gold-stop-loss"
+              pattern="[A-Za-z0-9_ \-]+"
+              title="فقط حروف انگلیسی، عدد و خط تیره"
+              required
+            />
+            <small style={{ color: 'var(--muted)', fontSize: 12 }} dir="ltr">
+              /articles/{(editing.slug || '').trim().toLowerCase().replace(/[\s_]+/g, '-') || '…'}
+            </small>
           </div>
 
           <div className="field-row">
@@ -144,6 +170,52 @@ export default function AdminArticles() {
             <label>خلاصه مقاله</label>
             <Textarea style={{ minHeight: 70 }} value={editing.excerpt} onChange={set('excerpt')} placeholder="توضیح کوتاه یک یا دو خطی..." />
           </div>
+
+          <fieldset className="field" style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px 4px' }}>
+            <legend style={{ padding: '0 6px', fontWeight: 700 }}>سئو (اختیاری)</legend>
+            <div className="field">
+              <label htmlFor="article-seo-title">عنوان در نتایج جستجو</label>
+              <Input id="article-seo-title" value={editing.seoTitle || ''} onChange={set('seoTitle')} placeholder={editing.title || 'اگر خالی بماند، عنوان مقاله'} />
+              <Count value={editing.seoTitle} max={60} />
+            </div>
+            <div className="field">
+              <label htmlFor="article-seo-description">توضیح متا</label>
+              <Textarea
+                id="article-seo-description"
+                style={{ minHeight: 60 }}
+                value={editing.seoDescription || ''}
+                onChange={set('seoDescription')}
+                placeholder={editing.excerpt || 'اگر خالی بماند، خلاصه مقاله'}
+              />
+              <Count value={editing.seoDescription} max={160} />
+            </div>
+            <div className="field">
+              <label>تصویر اشتراک‌گذاری (اگر خالی بماند، کاور)</label>
+              <Input
+                type="file"
+                accept="image/*"
+                onChange={async (e) => {
+                  if (e.target.files[0]) {
+                    try {
+                      const formKey = editing.formKey
+                      const res = await api.upload(e.target.files[0])
+                      setEditing((cur) => (cur && cur.formKey === formKey ? { ...cur, ogImage: res.url } : cur))
+                    } catch (e) {
+                      setError(e.message)
+                    }
+                  }
+                }}
+              />
+              {editing.ogImage && (
+                <div className="row" style={{ marginTop: 10, gap: 10 }}>
+                  <img src={editing.ogImage} alt="" style={{ borderRadius: 8, maxHeight: 90, border: '1px solid var(--border)' }} />
+                  <button type="button" className="btn btn-sm" onClick={() => setEditing((cur) => (cur ? { ...cur, ogImage: '' } : cur))}>
+                    حذف
+                  </button>
+                </div>
+              )}
+            </div>
+          </fieldset>
 
           <div className="field">
             <label>متن کامل مقاله</label>

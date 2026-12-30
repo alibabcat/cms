@@ -21,11 +21,11 @@ test('lexicalText joins blocks and nested text', () => {
 test('contentJson must be a Lexical root', () => {
   assert.equal(a.cleanArticleInput({ title: 'x', contentJson: '{bad' }).error, 'محتوای مقاله نامعتبر است')
   assert.equal(a.cleanArticleInput({ title: 'x', contentJson: { foo: 1 } }).error, 'محتوای مقاله نامعتبر است')
-  const { data } = a.cleanArticleInput({ title: ' عنوان ', contentJson: doc([p('متن')]) })
+  const { data } = a.cleanArticleInput({ title: ' عنوان ', slug: 'unvan', contentJson: doc([p('متن')]) })
   assert.equal(data.title, 'عنوان')
   assert.equal(data.content, 'متن')
   assert.deepEqual(JSON.parse(data.contentJson), doc([p('متن')]))
-  assert.equal(data.slug, 'عنوان')
+  assert.equal(data.slug, 'unvan')
   assert.equal(a.cleanArticleInput({ title: 'x', contentJson: JSON.stringify(doc([p('ب')])) }).data.content, 'ب')
 })
 
@@ -52,4 +52,30 @@ test('detail parses contentJson, summary omits bodies', () => {
   assert.deepEqual(a.articleDetail(row).contentJson, doc([]))
   assert.equal(a.articleDetail({ ...row, contentJson: '' }).contentJson, null)
   assert.equal(a.articleDetail({ ...row, contentJson: '{nope' }).contentJson, null)
+})
+
+test('the slug is English only: letters, digits and hyphens', () => {
+  assert.equal(a.cleanArticleInput({ title: 'عنوان', slug: ' Moving Averages_101 ' }).data.slug, 'moving-averages-101')
+  assert.match(a.cleanArticleInput({ title: 'عنوان', slug: 'میانگین' }).error, /انگلیسی/)
+  assert.match(a.cleanArticleInput({ title: 'عنوان', slug: 'rsi-و-macd' }).error, /انگلیسی/)
+  assert.match(a.cleanArticleInput({ title: 't', slug: 'café' }).error, /انگلیسی/)
+  assert.match(a.cleanArticleInput({ slug: 'نامک' }, { partial: true }).error, /انگلیسی/)
+  assert.equal(a.cleanArticleInput({ slug: 'new-slug' }, { partial: true }).data.slug, 'new-slug')
+})
+
+test('a new article needs an English slug; an English title can supply it', () => {
+  assert.match(a.cleanArticleInput({ title: 'میانگین متحرک' }).error, /نامک/)
+  assert.equal(a.cleanArticleInput({ title: 'Gold Stop Loss' }).data.slug, 'gold-stop-loss')
+})
+
+test('SEO fields are kept, trimmed, and shown with the article', () => {
+  const { data } = a.cleanArticleInput({ title: 't', slug: 's', seoTitle: ' عنوان سئو ', seoDescription: ' توضیح ', ogImage: '/uploads/images/o.png' })
+  assert.equal(data.seoTitle, 'عنوان سئو')
+  assert.equal(data.seoDescription, 'توضیح')
+  assert.equal(data.ogImage, '/uploads/images/o.png')
+  const row = { id: 1, title: 't', slug: 's', excerpt: '', cover: '', author: '', tags: '', contentJson: '', seoTitle: 'st', seoDescription: 'sd', ogImage: '/o.png', createdAt: new Date(0), updatedAt: new Date(0) }
+  const d = a.articleDetail(row)
+  assert.equal(d.seoTitle, 'st')
+  assert.equal(d.seoDescription, 'sd')
+  assert.equal(d.ogImage, '/o.png')
 })

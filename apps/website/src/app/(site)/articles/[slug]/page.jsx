@@ -23,10 +23,10 @@ export async function generateMetadata({ params }) {
   if (!article) return { title: 'مقاله یافت نشد' }
   return {
     ...pageMetadata({
-      title: article.title,
-      description: article.excerpt,
+      title: article.seoTitle || article.title,
+      description: article.seoDescription || article.excerpt,
       path: `/articles/${article.slug}`,
-      image: article.cover,
+      image: article.ogImage || article.cover,
       type: 'article',
       openGraph: {
         publishedTime: article.createdAt,

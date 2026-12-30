@@ -12,7 +12,8 @@ import { serverGet } from '@/lib/server-api.js'
 import { mergeArticles, decodeSlug } from '@/lib/article-merge.mjs'
 
 /**
- * The site's articles come from two places, shown side by side:
+ * The site's articles come from two places, shown side by side once SHOW_ADMIN_ARTICLES
+ * (below) is on; until then only the MDX ones:
  *
  * - written in /admin/articles, read from the API (`source: 'db'`), body as Lexical JSON
  *   (`contentJson`), refreshed every 60 seconds;
@@ -36,10 +37,17 @@ const modules = [
 
 const REVALIDATE = 60
 
+/**
+ * Off for now: the site shows only the MDX articles, and articles written in /admin
+ * stay there until this is turned on. Set it to true to show both.
+ */
+const SHOW_ADMIN_ARTICLES = false
+
 const mdxArticles = () => modules.map((mod) => ({ ...mod.meta, Content: mod.default, source: 'mdx' }))
 
 /** Newest first, both sources; `limit` caps the merged list. */
 export async function getArticles({ limit } = {}) {
+  if (!SHOW_ADMIN_ARTICLES) return mergeArticles([], mdxArticles(), { limit })
   const db = await serverGet('/articles', { revalidate: REVALIDATE })
   const fromDb = Array.isArray(db) ? db.map((a) => ({ ...a, source: 'db' })) : []
   return mergeArticles(fromDb, mdxArticles(), { limit })
@@ -48,6 +56,7 @@ export async function getArticles({ limit } = {}) {
 /** `slug` as the route receives it (still percent-encoded) or already decoded. */
 export async function getArticleBySlug(rawSlug) {
   const slug = decodeSlug(rawSlug)
+  if (!SHOW_ADMIN_ARTICLES) return mdxArticles().find((a) => a.slug === slug) || null
   const db = await serverGet(`/articles/${encodeURIComponent(slug)}`, { revalidate: REVALIDATE })
   if (db && db.slug) return { ...db, source: 'db' }
   return mdxArticles().find((a) => a.slug === slug) || null
