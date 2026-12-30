@@ -12,7 +12,7 @@ export default async function Page() {
   // The pages under a target, offered once it is picked: each course, each article.
   const subTargets = {
     '/courses': courses.map((c) => [`/courses/${c.slug}`, c.title]),
-    '/articles': getArticles().map((a) => [`/articles/${a.slug}`, a.title]),
+    '/articles': (await getArticles()).map((a) => [`/articles/${a.slug}`, a.title]),
   }
   return <AdminLinks subTargets={subTargets} />
 }

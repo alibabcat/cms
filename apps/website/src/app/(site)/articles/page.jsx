@@ -10,8 +10,11 @@ export const metadata = pageMetadata({
   path: '/articles',
 })
 
-export default function ArticlesPage() {
-  const articles = getArticles()
+// Articles written in /admin appear within a minute, without a rebuild.
+export const revalidate = 60
+
+export default async function ArticlesPage() {
+  const articles = await getArticles()
 
   return (
     <>
@@ -27,7 +30,7 @@ export default function ArticlesPage() {
             <div className="empty">هنوز مقاله‌ای منتشر نشده است</div>
           ) : (
             <RevealGroup className="grid grid-3">
-              {articles.map((a) => <ArticleCard key={a.id} article={a} />)}
+              {articles.map((a) => <ArticleCard key={a.slug} article={a} />)}
             </RevealGroup>
           )}
         </div>

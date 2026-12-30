@@ -4,15 +4,22 @@ import { getArticles, getArticleBySlug, articleTags } from '@/lib/articles.js'
 import { pageMetadata, breadcrumbJsonLd, absoluteUrl, SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE } from '@/lib/seo.js'
 import JsonLd from '@/components/JsonLd.jsx'
 import { Reveal } from '@/components/Reveal.jsx'
+import Image from 'next/image'
+import { ArticleImage, ArticleVideo } from '@/components/ArticleMedia.jsx'
+import { renderLexical } from '@/lib/lexical-render.mjs'
 
-// The whole catalogue is known at build time, so every article prerenders.
-export function generateStaticParams() {
-  return getArticles().map((a) => ({ slug: a.slug }))
+// Known articles prerender; one written in /admin later renders on first visit, and
+// every page refreshes within a minute of an edit.
+export const revalidate = 60
+export const dynamicParams = true
+
+export async function generateStaticParams() {
+  return (await getArticles()).map((a) => ({ slug: a.slug }))
 }
 
 export async function generateMetadata({ params }) {
   const { slug } = await params
-  const article = getArticleBySlug(slug)
+  const article = await getArticleBySlug(slug)
   if (!article) return { title: 'مقاله یافت نشد' }
   return {
     ...pageMetadata({
@@ -62,10 +69,10 @@ function articleJsonLd(article) {
 
 export default async function ArticlePage({ params }) {
   const { slug } = await params
-  const article = getArticleBySlug(slug)
+  const article = await getArticleBySlug(slug)
   if (!article) notFound()
 
-  // `Content` is the compiled body of the article's .mdx file.
+  // An MDX article brings its compiled body (`Content`); one from /admin, Lexical JSON.
   const { Content } = article
   const date = new Date(article.createdAt).toLocaleDateString('fa-IR')
 
@@ -97,11 +104,13 @@ export default async function ArticlePage({ params }) {
         <div className="container" style={{ maxWidth: 860 }}>
           {article.cover && (
             <Reveal style={{ marginBottom: 28, borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border)' }}>
-              <img src={article.cover} alt={article.title} style={{ width: '100%', maxHeight: 420, objectFit: 'cover', display: 'block' }} />
+              <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', maxHeight: 420 }}>
+                <Image src={article.cover} alt={article.title} fill priority sizes="(max-width: 860px) 100vw, 860px" unoptimized={/^https?:\/\//i.test(article.cover)} style={{ objectFit: 'cover' }} />
+              </div>
             </Reveal>
           )}
           <Reveal className="content article-body">
-            <Content />
+            {Content ? <Content /> : renderLexical(article.contentJson, { Image: ArticleImage, Video: ArticleVideo })}
           </Reveal>
         </div>
       </section>

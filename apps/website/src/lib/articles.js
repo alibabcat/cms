@@ -7,13 +7,21 @@ import * as tradingPsychology from '@/content/articles/trading-psychology.mdx'
 import * as supportAndResistance from '@/content/articles/support-and-resistance.mdx'
 import * as movingAverages from '@/content/articles/moving-averages.mdx'
 
+import 'server-only'
+import { serverGet } from '@/lib/server-api.js'
+import { mergeArticles } from '@/lib/article-merge.mjs'
+
 /**
- * Articles are static content shipped with the client — no API call.
+ * The site's articles come from two places, shown side by side:
  *
- * Each article is one MDX file in `src/content/articles/`, exporting a `meta`
- * object (the card and metadata fields) alongside its default export, the
- * compiled body component. To add one, create the file and import it below;
- * the imports are static so the bundler can see every article at build time.
+ * - written in /admin/articles, read from the API (`source: 'db'`), body as Lexical JSON
+ *   (`contentJson`), refreshed every 60 seconds;
+ * - MDX files in `src/content/articles/` (`source: 'mdx'`), each exporting a `meta`
+ *   object and its compiled body (`Content`). To add one, create the file and import it
+ *   above; the imports are static so the bundler sees every article at build time.
+ *
+ * An admin article with the same slug replaces the MDX one. If the API is down, the MDX
+ * articles still show.
  */
 const modules = [
   metatraderInstallationGuide,
@@ -26,21 +34,21 @@ const modules = [
   candlestickPatterns,
 ]
 
-function toArticle(mod) {
-  return { ...mod.meta, Content: mod.default }
+const REVALIDATE = 60
+
+const mdxArticles = () => modules.map((mod) => ({ ...mod.meta, Content: mod.default, source: 'mdx' }))
+
+/** Newest first, both sources; `limit` caps the merged list. */
+export async function getArticles({ limit } = {}) {
+  const db = await serverGet('/articles', { revalidate: REVALIDATE })
+  const fromDb = Array.isArray(db) ? db.map((a) => ({ ...a, source: 'db' })) : []
+  return mergeArticles(fromDb, mdxArticles(), { limit })
 }
 
-// Newest first, matching the order the list and home pages expect.
-const byNewest = (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-
-/** `limit` mirrors the query param the `/api/articles` endpoint accepted. */
-export function getArticles({ limit } = {}) {
-  const list = modules.map(toArticle).sort(byNewest)
-  return limit ? list.slice(0, limit) : list
-}
-
-export function getArticleBySlug(slug) {
-  return getArticles().find((a) => a.slug === slug) || null
+export async function getArticleBySlug(slug) {
+  const db = await serverGet(`/articles/${encodeURIComponent(slug)}`, { revalidate: REVALIDATE })
+  if (db && db.slug) return { ...db, source: 'db' }
+  return mdxArticles().find((a) => a.slug === slug) || null
 }
 
 /** The `tags` field is one string separated by Persian or Latin commas; as an array for metadata. */

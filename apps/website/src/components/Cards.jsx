@@ -85,9 +85,9 @@ export function ArticleCard({ article }) {
   const date = new Date(article.createdAt).toLocaleDateString('fa-IR')
   return (
     <Link href={`/articles/${article.slug}`} className="card article-card">
-      <div className="cover">
+      <div className="cover" style={{ position: 'relative' }}>
         {article.cover ? (
-          <img src={article.cover} alt={article.title} />
+          <Image src={article.cover} unoptimized={String(article.cover).startsWith('http')} alt={article.title} fill sizes="(max-width: 600px) 100vw, (max-width: 960px) 50vw, 33vw" />
         ) : (
           <div className="course-thumb-fallback">
             <FiFileText />

@@ -66,7 +66,7 @@ function homeJsonLd(s) {
 export default async function HomePage() {
   // The home page's «دوره‌های آموزشی»: courses only, not the other products.
   const courses = await getCourses({ limit: 3, type: 'educational' })
-  const articles = getArticles({ limit: 3 })
+  const articles = await getArticles({ limit: 3 })
   const settings = await getSettings()
   const schedule = await getSchedule()
 
