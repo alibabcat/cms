@@ -15,6 +15,7 @@ import {
   FiMapPin,
 } from 'react-icons/fi'
 import VpnGuardModal from './VpnGuardModal.jsx'
+import { ConsentSettingsLink } from './ConsentBanner.jsx'
 
 // The badges' pages come from /admin/settings (enamadUrl, zibalTrustUrl), passed in by
 // the server layouts; the client error page has no settings and keeps these defaults.
@@ -296,6 +297,7 @@ export default function Footer({ enamadUrl, zibalTrustUrl } = {}) {
         {/* Bottom copyright */}
         <div className="footer-bottom">
           © ۱۴۰۴ موسسه آموزشی کیاوش — تمامی حقوق برای گروه آموزشی کیاوش محفوظ است.
+          <ConsentSettingsLink />
         </div>
       </footer>
 

@@ -1,8 +1,9 @@
 'use client'
 
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { GA_ID, GA_TOGGLE, UNTRACKED } from '@/lib/ga.js'
+import { analyticsAllowed, CONSENT_EVENT, CONSENT_KEY, CONSENT_TZ_SOURCE } from '@/lib/consent.js'
 
 // /admin, /api and /test are not counted (lib/ga.js UNTRACKED). Skipping their page_view alone
 // is not enough: gtag.js still loads there, and GA4's enhanced measurement
@@ -22,9 +23,14 @@ export function GoogleAnalyticsScripts() {
   // Runs in the Partytown worker, whose `location` mirrors the page's: a visit
   // that lands on /admin or /test starts with GA off. ${GA_TOGGLE} flips it on
   // in-site navigations (PageViews below), queued ahead of that page's page_view.
+  // A visitor asked for consent (lib/consent.js) starts with GA off too, until «قبول».
+  const consentOff =
+    `(function(){try{var tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'';` +
+    `if(!new RegExp(${JSON.stringify(CONSENT_TZ_SOURCE)}).test(tz))return false;` +
+    `return localStorage.getItem(${JSON.stringify(CONSENT_KEY)})!=='granted'}catch(e){return true}})()`
   const killSwitch =
     `window.${GA_TOGGLE}=function(off){window['ga-disable-'+${id}]=!!off};` +
-    `window.${GA_TOGGLE}(new RegExp(${JSON.stringify(UNTRACKED.source)}).test(location.pathname));`
+    `window.${GA_TOGGLE}(new RegExp(${JSON.stringify(UNTRACKED.source)}).test(location.pathname)||${consentOff});`
   return (
     <>
       <script
@@ -50,10 +56,18 @@ export function GoogleAnalyticsScripts() {
 function PageViews() {
   const pathname = usePathname()
   const search = useSearchParams()?.toString() || ''
+  // Bumped when the visitor answers the consent banner, so «قبول» counts this page.
+  const [consentTick, setConsentTick] = useState(0)
+
+  useEffect(() => {
+    const onConsent = () => setConsentTick((n) => n + 1)
+    addEventListener(CONSENT_EVENT, onConsent)
+    return () => removeEventListener(CONSENT_EVENT, onConsent)
+  }, [])
 
   useEffect(() => {
     if (!pathname) return
-    const off = UNTRACKED.test(pathname)
+    const off = UNTRACKED.test(pathname) || !analyticsAllowed()
     if (typeof window[GA_TOGGLE] === 'function') window[GA_TOGGLE](off)
     if (off || typeof window.gtag !== 'function') return
     window.gtag('event', 'page_view', {
@@ -61,7 +75,7 @@ function PageViews() {
       page_path: pathname + (search ? `?${search}` : ''),
       page_title: document.title,
     })
-  }, [pathname, search])
+  }, [pathname, search, consentTick])
 
   return null
 }
