@@ -239,7 +239,6 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, 
   const mediumSuggestions = [...(MEDIUMS_BY_SOURCE[source] || []), ...(utmHistory.utmMedium || []), ...(source ? [] : MEDIUMS)]
   const targetSlug = !external && parent && form.targetUrl !== parent ? slugish(form.targetUrl.slice(parent.length + 1)) : ''
   const campaignSuggestions = [targetSlug, ...(form.tags || []).map(slugish), ...(utmHistory.utmCampaign || [])]
-  const contentSuggestions = [...(utmHistory.utmContent || []), form.utmMedium && `${slugish(form.utmMedium)}-1`]
   const finalUrl = preview(form)
   const utmOff = external && form.addUtm === false
 
@@ -359,7 +358,6 @@ function LinkForm({ form, setForm, onSave, onCancel, saving, origin, knownTags, 
               </UtmRow>
               <UtmRow label="محتوا" param="utm_content">
                 <Input className={SM} value={form.utmContent} onChange={set('utmContent')} dir="ltr" placeholder="video-1" />
-                <UtmChips values={contentSuggestions} current={form.utmContent} onPick={pick('utmContent')} />
               </UtmRow>
               <UtmRow label="کلیدواژه" param="utm_term">
                 <Input className={SM} value={form.utmTerm} onChange={set('utmTerm')} dir="ltr" />
@@ -532,7 +530,7 @@ export default function AdminLinks({ subTargets = {} }) {
   // The UTM values earlier links used, most used first, offered under each field of the form.
   const utmHistory = useMemo(() => {
     const out = {}
-    for (const key of ['utmSource', 'utmMedium', 'utmCampaign', 'utmContent']) {
+    for (const key of ['utmSource', 'utmMedium', 'utmCampaign']) {
       const counts = new Map()
       for (const l of links || []) if (l[key]) counts.set(l[key], (counts.get(l[key]) || 0) + 1)
       out[key] = [...counts].sort((a, b) => b[1] - a[1]).map(([v]) => v)
