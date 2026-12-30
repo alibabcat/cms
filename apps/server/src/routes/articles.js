@@ -8,7 +8,9 @@ const router = Router()
 // ---------- public ----------
 router.get('/', async (req, res) => {
   const { search, tag, limit } = req.query
-  const where = { published: true }
+  // An article saved with the old HTML text box has no editor state; it stays off the
+  // site until it is opened and saved in /admin (the editor loads its HTML).
+  const where = { published: true, contentJson: { not: '' } }
 
   if (tag && String(tag).trim()) {
     where.tags = { contains: String(tag).trim() }
@@ -33,7 +35,7 @@ router.get('/', async (req, res) => {
 
 router.get('/:slug', async (req, res) => {
   const article = await prisma.article.findUnique({ where: { slug: req.params.slug } })
-  if (!article || !article.published) return res.status(404).json({ message: 'مقاله یافت نشد' })
+  if (!article || !article.published || !article.contentJson) return res.status(404).json({ message: 'مقاله یافت نشد' })
   res.json(articleDetail(article))
 })
 

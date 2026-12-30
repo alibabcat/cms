@@ -12,7 +12,8 @@ import { TablePlugin } from '@lexical/react/LexicalTablePlugin'
 import { HorizontalRulePlugin } from '@lexical/react/LexicalHorizontalRulePlugin'
 import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
-import { COMMAND_PRIORITY_LOW, PASTE_COMMAND, DROP_COMMAND, DRAGOVER_COMMAND } from 'lexical'
+import { COMMAND_PRIORITY_LOW, PASTE_COMMAND, DROP_COMMAND, DRAGOVER_COMMAND, $getRoot, $createParagraphNode } from 'lexical'
+import { $generateNodesFromDOM } from '@lexical/html'
 import { safeHref } from '@/lib/lexical-render.mjs'
 import { ARTICLE_NODES } from './nodes.js'
 import Toolbar from './Toolbar.jsx'
@@ -65,16 +66,50 @@ function ImagePastePlugin({ onError }) {
   return null
 }
 
+/** An article saved with the old HTML text box, as editor content. */
+function fromHtml(html) {
+  return (editor) => {
+    const dom = new DOMParser().parseFromString(html, 'text/html')
+    const nodes = $generateNodesFromDOM(editor, dom)
+    const root = $getRoot()
+    root.clear()
+    // Loose inline nodes (text outside any <p>) need a paragraph to live in.
+    let para = null
+    for (const node of nodes) {
+      if (node.isInline?.()) {
+        if (!para) { para = $createParagraphNode(); root.append(para) }
+        para.append(node)
+      } else {
+        para = null
+        root.append(node)
+      }
+    }
+  }
+}
+
+/** Sends the loaded state once (Lexical's change listener skips the first load). */
+function EmitOnLoadPlugin({ onChange }) {
+  const [editor] = useLexicalComposerContext()
+  useEffect(() => {
+    onChange?.(editor.getEditorState().toJSON())
+    // Once, for the article that was opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor])
+  return null
+}
+
 /**
  * The article body editor. `initialJson` is a saved Lexical state (or null for a new
- * article); `onChange` gets the state as JSON on every edit.
+ * article); `initialHtml` is used only when there is no state yet (an article from the
+ * old HTML text box). `onChange` gets the state as JSON on every edit, and once on load
+ * for an old HTML article, so saving it untouched still stores it in the new form.
  */
-export default function ArticleEditor({ initialJson, onChange, onError }) {
+export default function ArticleEditor({ initialJson, initialHtml, onChange, onError }) {
   const initialConfig = {
     namespace: 'article',
     nodes: ARTICLE_NODES,
     theme,
-    editorState: initialJson ? JSON.stringify(initialJson) : undefined,
+    editorState: initialJson ? JSON.stringify(initialJson) : initialHtml ? fromHtml(initialHtml) : undefined,
     onError: (e) => { console.error(e); onError?.(e.message) },
   }
 
@@ -95,6 +130,7 @@ export default function ArticleEditor({ initialJson, onChange, onError }) {
         <TablePlugin />
         <HorizontalRulePlugin />
         <ImagePastePlugin onError={onError} />
+        {!initialJson && initialHtml && <EmitOnLoadPlugin onChange={onChange} />}
         <OnChangePlugin ignoreSelectionChange onChange={(state) => onChange?.(state.toJSON())} />
       </div>
     </LexicalComposer>

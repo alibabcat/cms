@@ -97,3 +97,12 @@
   .article-editor-input { min-height: 240px; padding: 12px; }
   .article-editor-btn { min-width: 30px; height: 30px; }
 }
+
+.article-editor-pending {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: 8px;
+  font-size: 12.5px;
+}

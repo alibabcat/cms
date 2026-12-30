@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mergeArticles } from '../src/lib/article-merge.mjs'
+import { mergeArticles, decodeSlug } from '../src/lib/article-merge.mjs'
 
 const a = (slug, createdAt, source) => ({ slug, title: `${source}:${slug}`, createdAt, source })
 
@@ -28,4 +28,11 @@ test('no admin articles (API down) still lists the MDX ones', () => {
 test('limit applies after merging', () => {
   const out = mergeArticles([a('d', '2026-12-01', 'db')], [a('m1', '2026-11-01', 'mdx'), a('m2', '2026-10-01', 'mdx')], { limit: 2 })
   assert.deepEqual(out.map((x) => x.slug), ['d', 'm1'])
+})
+
+test('a slug from the URL is decoded once; a malformed one is kept as is', () => {
+  assert.equal(decodeSlug('%D8%B7%D9%84%D8%A7'), 'طلا')
+  assert.equal(decodeSlug('طلا'), 'طلا')
+  assert.equal(decodeSlug('moving-averages'), 'moving-averages')
+  assert.equal(decodeSlug('100%'), '100%')
 })

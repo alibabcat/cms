@@ -11,3 +11,16 @@ export function mergeArticles(dbArticles, mdxArticles, { limit } = {}) {
   const list = [...db, ...(mdxArticles || []).filter((a) => !taken.has(a.slug))].sort(byNewest)
   return limit ? list.slice(0, limit) : list
 }
+
+/**
+ * Next passes a dynamic segment still percent-encoded (/articles/طلا arrives as
+ * "%D8%B7%D9%84%D8%A7"). Decode it once, so it can be encoded once for the API and
+ * compared with MDX slugs; a malformed escape is kept as it is.
+ */
+export function decodeSlug(slug) {
+  try {
+    return decodeURIComponent(String(slug))
+  } catch {
+    return String(slug)
+  }
+}

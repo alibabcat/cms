@@ -27,8 +27,11 @@ function Btn({ title, onClick, children, disabled }) {
 export default function Toolbar({ onError }) {
   const [editor] = useLexicalComposerContext()
   const [busy, setBusy] = useState('')
+  // A chosen video waits here while the poster is picked (or skipped) with real clicks.
+  const [pendingVideo, setPendingVideo] = useState(null)
   const imageInput = useRef(null)
   const videoInput = useRef(null)
+  const posterInput = useRef(null)
 
   const setBlock = (create) => editor.update(() => {
     const selection = $getSelection()
@@ -49,15 +52,10 @@ export default function Toolbar({ onError }) {
     try { await fn() } catch (e) { onError?.(e.message) } finally { setBusy('') }
   }
 
-  async function pickPoster() {
-    if (!window.confirm('برای این ویدئو تصویر پیش‌نمایش (پوستر) انتخاب می‌کنید؟')) return null
-    return new Promise((resolve) => {
-      const input = document.createElement('input')
-      input.type = 'file'
-      input.accept = 'image/*'
-      input.onchange = () => resolve(input.files?.[0] || null)
-      input.click()
-    })
+  function insertVideo(poster) {
+    const file = pendingVideo
+    setPendingVideo(null)
+    if (file) run('در حال بارگذاری ویدئو…', () => uploadAndInsertVideo(editor, file, poster))
   }
 
   return (
@@ -80,11 +78,19 @@ export default function Toolbar({ onError }) {
       <Btn title="خط جداکننده" onClick={() => editor.dispatchCommand(INSERT_HORIZONTAL_RULE_COMMAND, undefined)}><FiMinus /></Btn>
       <span className="article-editor-sep" />
       <Btn title="تصویر" disabled={!!busy} onClick={() => imageInput.current?.click()}><FiImage /></Btn>
-      <Btn title="ویدئو" disabled={!!busy} onClick={() => videoInput.current?.click()}><FiFilm /></Btn>
+      <Btn title="ویدئو" disabled={!!busy || !!pendingVideo} onClick={() => videoInput.current?.click()}><FiFilm /></Btn>
       <span className="article-editor-sep" />
       <Btn title="واگرد" onClick={() => editor.dispatchCommand(UNDO_COMMAND, undefined)}><FiCornerUpRight /></Btn>
       <Btn title="ازنو" onClick={() => editor.dispatchCommand(REDO_COMMAND, undefined)}><FiCornerUpLeft /></Btn>
       {busy && <span className="article-editor-busy">{busy}</span>}
+      {pendingVideo && (
+        <span className="article-editor-pending">
+          <span>ویدئو: {pendingVideo.name}</span>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => posterInput.current?.click()}>انتخاب پوستر</button>
+          <button type="button" className="btn btn-gold btn-sm" onClick={() => insertVideo(null)}>درج بدون پوستر</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => setPendingVideo(null)}>انصراف</button>
+        </span>
+      )}
 
       <input
         ref={imageInput}
@@ -102,12 +108,21 @@ export default function Toolbar({ onError }) {
         type="file"
         accept="video/mp4,video/webm,.mp4,.webm"
         hidden
-        onChange={async (e) => {
+        onChange={(e) => {
           const file = e.target.files?.[0]
           e.target.value = ''
-          if (!file) return
-          const poster = await pickPoster()
-          run('در حال بارگذاری ویدئو…', () => uploadAndInsertVideo(editor, file, poster))
+          if (file) setPendingVideo(file)
+        }}
+      />
+      <input
+        ref={posterInput}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) insertVideo(file)
         }}
       />
     </div>

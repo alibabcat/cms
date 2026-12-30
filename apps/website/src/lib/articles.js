@@ -9,7 +9,7 @@ import * as movingAverages from '@/content/articles/moving-averages.mdx'
 
 import 'server-only'
 import { serverGet } from '@/lib/server-api.js'
-import { mergeArticles } from '@/lib/article-merge.mjs'
+import { mergeArticles, decodeSlug } from '@/lib/article-merge.mjs'
 
 /**
  * The site's articles come from two places, shown side by side:
@@ -45,7 +45,9 @@ export async function getArticles({ limit } = {}) {
   return mergeArticles(fromDb, mdxArticles(), { limit })
 }
 
-export async function getArticleBySlug(slug) {
+/** `slug` as the route receives it (still percent-encoded) or already decoded. */
+export async function getArticleBySlug(rawSlug) {
+  const slug = decodeSlug(rawSlug)
   const db = await serverGet(`/articles/${encodeURIComponent(slug)}`, { revalidate: REVALIDATE })
   if (db && db.slug) return { ...db, source: 'db' }
   return mdxArticles().find((a) => a.slug === slug) || null

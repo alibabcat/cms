@@ -48,11 +48,15 @@ export default function AdminArticles() {
     load().catch((e) => setError(e.message))
   }, [])
 
-  const set = (key) => (e) =>
-    setEditing({
-      ...editing,
-      [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value,
-    })
+  // Functional updates: the editor and uploads change `editing` too, and a handler
+  // holding an older copy would undo them.
+  const set = (key) => (e) => {
+    const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value
+    setEditing((cur) => (cur ? { ...cur, [key]: value } : cur))
+  }
+
+  // Each opening of the form gets its own editor, even for the same article twice.
+  const open = (article) => setEditing({ ...article, formKey: Date.now() })
 
   async function save(e) {
     e.preventDefault()
@@ -83,7 +87,7 @@ export default function AdminArticles() {
     <>
       <div className="row-between mb-2">
         <h2 style={{ fontSize: 24, fontWeight: 900 }}>مدیریت مقالات</h2>
-        <button className="btn btn-gold btn-sm" onClick={() => setEditing({ ...empty })}>
+        <button className="btn btn-gold btn-sm" onClick={() => open(empty)}>
           <FiPlus /> مقاله جدید
         </button>
       </div>
@@ -119,8 +123,10 @@ export default function AdminArticles() {
               onChange={async (e) => {
                 if (e.target.files[0]) {
                   try {
+                    const formKey = editing.formKey
                     const res = await api.upload(e.target.files[0])
-                    setEditing({ ...editing, cover: res.url })
+                    // Only into the form it was picked in, keeping what was typed meanwhile.
+                    setEditing((cur) => (cur && cur.formKey === formKey ? { ...cur, cover: res.url } : cur))
                   } catch (e) {
                     setError(e.message)
                   }
@@ -141,9 +147,16 @@ export default function AdminArticles() {
 
           <div className="field">
             <label>متن کامل مقاله</label>
+            {editing.id && !editing.contentJson && editing.content && (
+              <div className="alert" style={{ marginBottom: 8, fontSize: 13 }}>
+                این مقاله با ویرایشگر قدیمی (HTML) نوشته شده و تا ذخیره در ویرایشگر جدید روی سایت نمایش داده نمی‌شود.
+                متن آن در ویرایشگر زیر بارگذاری شده؛ بررسی و ذخیره کنید.
+              </div>
+            )}
             <ArticleEditor
-              key={editing.id || 'new'}
+              key={editing.formKey}
               initialJson={parseState(editing.contentJson)}
+              initialHtml={editing.content || ''}
               onChange={(json) => setEditing((e) => (e ? { ...e, contentJson: json } : e))}
               onError={setError}
             />
@@ -153,7 +166,7 @@ export default function AdminArticles() {
             <Checkbox
               id="article-published"
               checked={editing.published}
-              onCheckedChange={(v) => setEditing({ ...editing, published: v === true })}
+              onCheckedChange={(v) => setEditing((cur) => (cur ? { ...cur, published: v === true } : cur))}
             />
             منتشر شده
           </Label>
@@ -205,7 +218,7 @@ export default function AdminArticles() {
                 </td>
                 <td>
                   <div className="row">
-                    <button className="btn btn-outline btn-sm" onClick={() => setEditing(a)}>
+                    <button className="btn btn-outline btn-sm" onClick={() => open(a)}>
                       <FiEdit2 /> ویرایش
                     </button>
                     <button className="btn btn-danger btn-sm" onClick={() => remove(a.id)}>

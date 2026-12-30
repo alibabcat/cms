@@ -22,7 +22,9 @@ const users = [{ id: 1, role: 'ADMIN', ssoId: null, name: 'مدیر' }]
 Object.defineProperty(prisma, 'article', {
   configurable: true,
   value: {
-    findMany: async ({ where = {} } = {}) => rows.filter((r) => where.published === undefined || r.published === where.published),
+    findMany: async ({ where = {} } = {}) => rows.filter((r) =>
+      (where.published === undefined || r.published === where.published) &&
+      (where.contentJson?.not === undefined || r.contentJson !== where.contentJson.not)),
     findUnique: async ({ where }) => rows.find((r) => (where.slug !== undefined ? r.slug === where.slug : r.id === where.id)) || null,
     create: async ({ data }) => { const row = { id: rows.length + 1, ...data }; rows.push(row); return row },
     update: async ({ where, data }) => {
@@ -56,6 +58,8 @@ beforeEach(() => {
   lastUpdate = null
   rows = [
     { id: 1, title: 'یک', slug: 'one', excerpt: '', cover: '', author: 'الف', tags: '', published: true, content: 'متن', contentJson: JSON.stringify(state), createdAt: new Date(1), updatedAt: new Date(1) },
+    // Written with the old HTML text box: published, but no editor state yet.
+    { id: 3, title: 'سه', slug: 'old-html', excerpt: '', cover: '', author: 'الف', tags: '', published: true, content: '<p>قدیمی</p>', contentJson: '', createdAt: new Date(3), updatedAt: new Date(3) },
     { id: 2, title: 'دو', slug: 'two', excerpt: '', cover: '', author: 'الف', tags: '', published: false, content: '', contentJson: '', createdAt: new Date(2), updatedAt: new Date(2) },
   ]
 })
@@ -66,6 +70,11 @@ test('a draft is not served by slug', async () => {
   assert.equal(one.status, 200)
   assert.deepEqual(one.body.contentJson, state)
   assert.equal('content' in one.body, false)
+})
+
+test('an old HTML article stays off the site until it is opened and saved in the editor', async () => {
+  assert.equal((await call('/old-html')).status, 404)
+  assert.deepEqual((await call('/')).body.map((a) => a.slug), ['one'])
 })
 
 test('the public list has published summaries only', async () => {
