@@ -12,6 +12,14 @@
     "codemap:mmd": "depcruise src --config ../../.dependency-cruiser.cjs --ts-config jsconfig.json --output-type mermaid --output-to .codemap/website.mmd"
   },
   "dependencies": {
+    "@lexical/headless": "0.50.0",
+    "@lexical/link": "0.50.0",
+    "@lexical/list": "0.50.0",
+    "@lexical/react": "0.50.0",
+    "@lexical/rich-text": "0.50.0",
+    "@lexical/selection": "0.50.0",
+    "@lexical/table": "0.50.0",
+    "@lexical/utils": "0.50.0",
     "@mdx-js/loader": "^3.1.1",
     "@mdx-js/react": "^3.1.1",
     "@next/mdx": "^16.3.4",
@@ -20,6 +28,7 @@
     "clsx": "^2.1.1",
     "cn": "^0.2.6",
     "input-otp": "^1.5.0",
+    "lexical": "0.50.0",
     "lucide-react": "^1.41.0",
     "motion": "^13.2.0",
     "next": "^16.3.4",

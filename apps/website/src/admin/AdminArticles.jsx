@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { api } from '@/lib/api.js'
 import { Pager, TableSearch, useTable } from './TableControls.jsx'
 import { FiPlus, FiEdit2, FiTrash2, FiCheck, FiX } from 'react-icons/fi'
@@ -9,11 +10,24 @@ import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 
+// The editor touches the DOM on load, so it only renders in the browser.
+const ArticleEditor = dynamic(() => import('./editor/ArticleEditor.jsx'), {
+  ssr: false,
+  loading: () => <div className="muted-sub" style={{ padding: 16 }}>در حال بارگذاری ویرایشگر…</div>,
+})
+
+/** A saved editor state (JSON text from the API) as an object, or null. */
+function parseState(value) {
+  if (!value) return null
+  if (typeof value === 'object') return value
+  try { return JSON.parse(value) } catch { return null }
+}
+
 const empty = {
   title: '',
   slug: '',
   excerpt: '',
-  content: '',
+  contentJson: null,
   cover: '',
   author: 'تیم کیاوش',
   tags: '',
@@ -45,8 +59,11 @@ export default function AdminArticles() {
     setSaving(true)
     setError('')
     try {
-      if (editing.id) await api.put(`/articles/${editing.id}`, editing)
-      else await api.post('/articles', editing)
+      // Only the article's own fields; the server keeps `content` (plain text) itself.
+      const { id, title, slug, excerpt, cover, author, tags, published, contentJson } = editing
+      const body = { title, slug, excerpt, cover, author, tags, published, contentJson: parseState(contentJson) }
+      if (id) await api.put(`/articles/${id}`, body)
+      else await api.post('/articles', body)
       setEditing(null)
       await load()
     } catch (e) {
@@ -123,8 +140,13 @@ export default function AdminArticles() {
           </div>
 
           <div className="field">
-            <label>متن کامل مقاله (HTML)</label>
-            <Textarea style={{ minHeight: 220 }} value={editing.content} onChange={set('content')} placeholder="<h2>مقدمه</h2><p>متن مقاله...</p>" />
+            <label>متن کامل مقاله</label>
+            <ArticleEditor
+              key={editing.id || 'new'}
+              initialJson={parseState(editing.contentJson)}
+              onChange={(json) => setEditing((e) => (e ? { ...e, contentJson: json } : e))}
+              onError={setError}
+            />
           </div>
 
           <Label htmlFor="article-published" className="row" style={{ gap: 8, fontSize: 14, marginBottom: 20, cursor: 'pointer' }}>
