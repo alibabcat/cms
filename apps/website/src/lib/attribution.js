@@ -2,6 +2,7 @@
 // so a form filled pages later still tells the CRM which campaign brought them.
 
 import { visitorId } from '@/lib/visitor.js'
+import { analyticsAllowed } from '@/lib/consent.js'
 
 const STORAGE_KEY = 'kiawosch.attribution'
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
@@ -23,7 +24,9 @@ function read() {
 
 /** Records this visit: a link with UTM parameters replaces the last one; otherwise the first landing is kept. */
 export function captureAttribution() {
-  if (typeof window === 'undefined') return
+  // Not stored for a visitor asked for consent until they accept (lib/consent.js);
+  // the banner calls this again on «قبول».
+  if (typeof window === 'undefined' || !analyticsAllowed()) return
   try {
     const params = new URLSearchParams(window.location.search)
     const utm = {}

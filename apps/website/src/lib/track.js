@@ -2,11 +2,13 @@
 
 import { getUtm } from '@/lib/attribution.js'
 import { visitorId } from '@/lib/visitor.js'
+import { needsConsent, consentChoice, CONSENT_EVENT } from '@/lib/consent.js'
 
 // «الان وقتشه» analytics from the browser (server: routes/analytics.js). Events are
 // anonymous: a random id kept in this browser, the page, the device class and the
 // campaign that brought the visitor. Every visitor is tracked, whatever the browser's
-// Do-Not-Track or Global Privacy Control setting.
+// Do-Not-Track or Global Privacy Control setting, except one asked for consent
+// (lib/consent.js: the EU, the UK): their events wait for «قبول», and are dropped on «رد».
 //
 // Events are batched and sent a moment later, or when the page is hidden, so tracking
 // never holds up a click.
@@ -20,6 +22,23 @@ const MAX_BATCH = 25
 let queue = []
 let timer = null
 let listening = false
+// Events of a visitor not asked yet (lib/consent.js), kept until they choose.
+let pending = []
+let consentListening = false
+
+function holdForConsent(event) {
+  if (!consentListening) {
+    consentListening = true
+    addEventListener(CONSENT_EVENT, (e) => {
+      const held = pending
+      pending = []
+      if (e.detail !== 'granted') return
+      queue.push(...held)
+      flushSoon()
+    })
+  }
+  if (pending.length < 100) pending.push(event)
+}
 
 function device() {
   const w = window.innerWidth || 1024
@@ -57,7 +76,13 @@ function flush() {
  */
 export function track(name, props = {}) {
   if (typeof window === 'undefined') return
-  queue.push({ name, path: location.pathname, ...props })
+  const event = { name, path: location.pathname, ...props }
+  if (needsConsent()) {
+    const choice = consentChoice()
+    if (choice === 'denied') return
+    if (choice !== 'granted') return holdForConsent(event)
+  }
+  queue.push(event)
   flushSoon()
 }
 

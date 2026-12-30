@@ -4,6 +4,7 @@ import NavigationProgress from '@/components/NavigationProgress.jsx'
 import AttributionCapture from '@/components/AttributionCapture.jsx'
 import { Partytown } from '@qwik.dev/partytown/react'
 import { GoogleAnalyticsScripts, GoogleAnalyticsPageViews } from '@/components/GoogleAnalytics.jsx'
+import ConsentBanner from '@/components/ConsentBanner.jsx'
 import { GA_ID, GA_TOGGLE } from '@/lib/ga.js'
 import localFont from 'next/font/local'
 import './globals.css'
@@ -97,6 +98,7 @@ export default function RootLayout({ children }) {
         <AttributionCapture />
         <GoogleAnalyticsPageViews />
         {children}
+        <ConsentBanner />
       </body>
     </html>
   )
