@@ -134,3 +134,32 @@ test('the settings summary never includes the secret key', () => {
   assert.equal(s.accessKey, 'adm…er')
   assert.equal(JSON.stringify(s).includes('supersecret'), false)
 })
+
+test('new uploads live in a folder per kind: images, videos, captions', async () => {
+  assert.equal(storage.uploadFolder('.png'), 'images')
+  assert.equal(storage.uploadFolder('.JPG'), 'images')
+  assert.equal(storage.uploadFolder('.mp4'), 'videos')
+  assert.equal(storage.uploadFolder('.webm'), 'videos')
+  assert.equal(storage.uploadFolder('.vtt'), 'captions')
+  assert.equal(storage.isStoredName('images/mx1-abc.png'), true)
+  assert.equal(storage.isStoredName('videos/mx1-abc.mp4'), true)
+  assert.equal(storage.isStoredName('captions/mx1-abc.vtt'), true)
+  assert.equal(storage.isStoredName('secret/mx1-abc.png'), false)
+  assert.equal(storage.isStoredName('images/../x.png'), false)
+  assert.equal(storage.isStoredName('images/a/b.png'), false)
+  assert.equal(storage.isStoredName('images/'), false)
+
+  sent = []
+  answer = {}
+  const file = path.join(os.tmpdir(), `s2-test-${Date.now()}.mp4`)
+  fs.writeFileSync(file, 'mp4')
+  await storage.storeUploadedFile({ path: file, filename: 'v.mp4', mimetype: 'video/mp4' }, 'videos/v.mp4')
+  assert.equal(sent[0].input.Key, 'cms/videos/v.mp4')
+
+  sent = []
+  answer = { Body: Readable.from([Buffer.from('img')]), ContentType: 'image/png', ContentLength: 3 }
+  const res = response()
+  await storage.serveFromBucket(request('/images/x.png'), res, () => assert.fail('next'))
+  await res.done
+  assert.equal(sent[0].input.Key, 'cms/images/x.png')
+})

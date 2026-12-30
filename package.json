@@ -16,6 +16,7 @@
     "build:backend": "pnpm --filter @kiawosch/backend build",
     "build:website": "pnpm --filter @kiawosch/website build",
     "test:server": "pnpm --filter @kiawosch/server test",
+    "test:website": "pnpm --filter @kiawosch/website test",
     "db:push": "pnpm --filter @kiawosch/server db:push",
     "db:seed": "pnpm --filter @kiawosch/server db:seed",
     "lint": "pnpm --filter @kiawosch/backend lint",

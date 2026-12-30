@@ -1,0 +1,108 @@
+/* The article editor in /admin/articles. Uses the admin's colour variables, so it follows day/night. */
+
+.article-editor {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card, transparent);
+  overflow: hidden;
+}
+
+.article-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: inherit;
+}
+
+.article-editor-btn {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.article-editor-btn:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
+.article-editor-btn:disabled { opacity: 0.4; cursor: default; }
+
+.article-editor-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--border);
+}
+
+.article-editor-busy { font-size: 12.5px; opacity: 0.8; margin-inline-start: 8px; }
+
+.article-editor-body { position: relative; }
+
+.article-editor-input {
+  min-height: 320px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 14px 16px;
+  outline: none;
+  line-height: 1.9;
+  text-align: right;
+}
+
+.article-editor-placeholder {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  left: 16px;
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+}
+
+.article-editor .ae-h2 { font-size: 1.35em; font-weight: 800; margin: 1em 0 0.4em; }
+.article-editor .ae-h3 { font-size: 1.15em; font-weight: 800; margin: 0.9em 0 0.35em; }
+.article-editor .ae-h4 { font-size: 1.05em; font-weight: 700; }
+.article-editor .ae-p { margin: 0 0 0.6em; }
+.article-editor .ae-quote { border-inline-start: 3px solid var(--gold, #c9a24a); padding-inline-start: 12px; opacity: 0.9; margin: 0.6em 0; }
+.article-editor .ae-ul, .article-editor .ae-ol { padding-inline-start: 1.5em; margin: 0 0 0.6em; }
+.article-editor .ae-ul { list-style: disc; }
+.article-editor .ae-ol { list-style: decimal; }
+.article-editor .ae-li-nested { list-style: none; }
+.article-editor .ae-link { color: var(--gold, #c9a24a); text-decoration: underline; }
+.article-editor .ae-bold { font-weight: 800; }
+.article-editor .ae-italic { font-style: italic; }
+.article-editor .ae-underline { text-decoration: underline; }
+.article-editor .ae-strike { text-decoration: line-through; }
+.article-editor .ae-underline-strike { text-decoration: underline line-through; }
+.article-editor .ae-code { font-family: ui-monospace, monospace; font-size: 0.9em; padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, currentColor 10%, transparent); }
+.article-editor .ae-table { border-collapse: collapse; width: 100%; margin: 0.6em 0; }
+.article-editor .ae-td, .article-editor .ae-th { border: 1px solid var(--border); padding: 6px 8px; vertical-align: top; min-width: 60px; }
+.article-editor .ae-th { font-weight: 800; background: color-mix(in srgb, currentColor 6%, transparent); }
+.article-editor hr { border: 0; border-top: 1px solid var(--border); margin: 1em 0; }
+.article-editor hr.selected, .article-editor .article-editor-media:focus-within { outline: 2px solid var(--gold, #c9a24a); }
+
+.article-editor-media { margin: 0.6em 0; }
+.article-editor-media img, .article-editor-media video { max-width: 100%; height: auto; border-radius: 8px; display: block; }
+
+@media (max-width: 600px) {
+  .article-editor-input { min-height: 240px; padding: 12px; }
+  .article-editor-btn { min-width: 30px; height: 30px; }
+}
+
+.article-editor-pending {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: 8px;
+  font-size: 12.5px;
+}

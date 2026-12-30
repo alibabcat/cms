@@ -130,9 +130,15 @@ model Article {
   slug      String   @unique
   excerpt   String   @default("")
   content   String   @default("")
+  /// Lexical editor state (JSON). `content` holds its plain text, for search.
+  contentJson String @default("")
   cover     String   @default("")
   author    String   @default("تیم کیاوش")
   tags      String   @default("")
+  /// Search engines and link previews; empty falls back to title, excerpt and cover.
+  seoTitle       String @default("")
+  seoDescription String @default("")
+  ogImage        String @default("")
   published Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

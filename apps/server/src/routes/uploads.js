@@ -2,15 +2,27 @@ import { Router } from 'express'
 import multer from 'multer'
 import path from 'path'
 import fs from 'fs/promises'
+import { mkdirSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { authRequired, allow } from '../middleware/auth.js'
-import { storeUploadedFile } from '../lib/storage.js'
+import { storeUploadedFile, uploadFolder } from '../lib/storage.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const uploadDir = path.join(__dirname, '..', '..', 'uploads')
 
+/** Each kind of file in its own folder (lib/storage.js uploadFolder), on disk and in the bucket alike. */
+function folderFor(file, cb) {
+  const dir = path.join(uploadDir, uploadFolder(path.extname(file.originalname)))
+  try {
+    mkdirSync(dir, { recursive: true })
+    cb(null, dir)
+  } catch (e) {
+    cb(e)
+  }
+}
+
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
+  destination: (req, file, cb) => folderFor(file, cb),
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname) || ''
     const name = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}${ext}`
@@ -35,7 +47,7 @@ export const VIDEO_MAX_BYTES = 150 * 1024 * 1024
 const MEDIA_EXT = ['.mp4', '.webm', '.vtt']
 
 const mediaStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
+  destination: (req, file, cb) => folderFor(file, cb),
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase()
     cb(null, `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}${ext}`)
@@ -76,15 +88,17 @@ const router = Router()
  * is /uploads/<name> either way. A failed store removes the file and says so, rather
  * than leaving it only on this container's disk.
  */
+const storedName = (file) => `${path.basename(file.destination)}/${file.filename}`
+
 async function finish(req, res) {
   try {
-    await storeUploadedFile(req.file)
+    await storeUploadedFile(req.file, storedName(req.file))
   } catch (e) {
     console.error('[uploads] storing in the bucket failed:', e?.name || e?.message)
     await fs.unlink(req.file.path).catch(() => {})
     return res.status(502).json({ message: 'ذخیره فایل در فضای ذخیره‌سازی ناموفق بود؛ دوباره تلاش کنید' })
   }
-  res.json({ url: `/uploads/${req.file.filename}` })
+  res.json({ url: `/uploads/${storedName(req.file)}` })
 }
 
 router.post('/', authRequired, allow('articles', 'instructors', 'students'), upload.single('file'), (req, res) => {

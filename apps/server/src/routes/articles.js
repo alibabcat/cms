@@ -1,20 +1,16 @@
 import { Router } from 'express'
 import { prisma } from '../config.js'
 import { authRequired, allow } from '../middleware/auth.js'
+import { cleanArticleInput, articleSummary, articleDetail } from '../lib/articles.js'
 
 const router = Router()
-
-const slugify = (s) =>
-  String(s).trim().toLowerCase()
-    .replace(/[\s_]+/g, '-')
-    .replace(/[^\p{L}\p{N}-]+/gu, '')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '') || `post-${Date.now()}`
 
 // ---------- public ----------
 router.get('/', async (req, res) => {
   const { search, tag, limit } = req.query
-  const where = { published: true }
+  // An article saved with the old HTML text box has no editor state; it stays off the
+  // site until it is opened and saved in /admin (the editor loads its HTML).
+  const where = { published: true, contentJson: { not: '' } }
 
   if (tag && String(tag).trim()) {
     where.tags = { contains: String(tag).trim() }
@@ -34,13 +30,13 @@ router.get('/', async (req, res) => {
     orderBy: { createdAt: 'desc' },
     take: limit ? Number(limit) : undefined,
   })
-  res.json(articles)
+  res.json(articles.map(articleSummary))
 })
 
 router.get('/:slug', async (req, res) => {
   const article = await prisma.article.findUnique({ where: { slug: req.params.slug } })
-  if (!article || !article.published) return res.status(404).json({ message: 'مقاله یافت نشد' })
-  res.json(article)
+  if (!article || !article.published || !article.contentJson) return res.status(404).json({ message: 'مقاله یافت نشد' })
+  res.json(articleDetail(article))
 })
 
 // ---------- admin ----------
@@ -50,34 +46,22 @@ router.get('/admin/all', authRequired, allow('articles'), async (req, res) => {
 })
 
 router.post('/', authRequired, allow('articles'), async (req, res) => {
-  const { title, slug, excerpt, content, cover, author, tags, published } = req.body
-  if (!title) return res.status(400).json({ message: 'عنوان الزامی است' })
-  const finalSlug = slugify(slug || title)
-  const exists = await prisma.article.findUnique({ where: { slug: finalSlug } })
-  const article = await prisma.article.create({
-    data: {
-      title,
-      slug: exists ? `${finalSlug}-${Date.now().toString(36)}` : finalSlug,
-      excerpt: excerpt || '',
-      content: content || '',
-      cover: cover || '',
-      author: author || 'تیم کیاوش',
-      tags: tags || '',
-      published: published !== false,
-    },
-  })
+  const { data, error } = cleanArticleInput(req.body)
+  if (error) return res.status(400).json({ message: error })
+  const exists = await prisma.article.findUnique({ where: { slug: data.slug } })
+  if (exists) data.slug = `${data.slug}-${Date.now().toString(36)}`
+  const article = await prisma.article.create({ data })
   res.status(201).json(article)
 })
 
 router.put('/:id', authRequired, allow('articles'), async (req, res) => {
-  const data = { ...req.body }
-  delete data.id
-  delete data.createdAt
-  if (data.slug) data.slug = slugify(data.slug)
+  const { data, error } = cleanArticleInput(req.body, { partial: true })
+  if (error) return res.status(400).json({ message: error })
   try {
     const article = await prisma.article.update({ where: { id: Number(req.params.id) }, data })
     res.json(article)
-  } catch {
+  } catch (e) {
+    if (e?.code === 'P2002') return res.status(409).json({ message: 'این نامک قبلا استفاده شده است' })
     res.status(404).json({ message: 'مقاله یافت نشد' })
   }
 })
