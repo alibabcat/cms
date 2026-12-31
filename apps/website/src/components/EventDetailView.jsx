@@ -212,7 +212,8 @@ export default function EventDetailView({ event }) {
               )}
             </div>
 
-            <aside className="course-aside-card">
+            <aside className="course-aside">
+            <div className="course-aside-card">
               <div
                 style={{
                   height: 190,
@@ -266,6 +267,7 @@ export default function EventDetailView({ event }) {
                   <img src="/uploads/enamad.svg" alt="اینماد" style={{ height: 16, background: '#fff', borderRadius: 4, padding: '2px 4px' }} />
                 </div>
               </div>
+            </div>
             </aside>
           </div>
         </div>
