@@ -135,6 +135,12 @@ const nextConfig = {
 
   async rewrites() {
     return [
+      // Telegram channel buttons (login_url, the bot's /setdomain is kiawosch.com) open
+      // /tg?p=…&b=…&id=…&hash=…; the CRM checks Telegram's signature, notes who tapped and
+      // answers a redirect to the button's page. A rewrite, not a redirect, so the visitor
+      // never sees the CRM's address: the query goes through unchanged and the CRM's
+      // redirect comes back as is. Fixed here on purpose: it is not a setting.
+      { source: '/tg', destination: 'https://api.crm.kiawosch.com/api/telegram/tap' },
       { source: '/api/:path*', destination: `${API_ORIGIN}/api/:path*` },
       { source: '/uploads/:path*', destination: `${API_ORIGIN}/uploads/:path*` },
     ]
