@@ -24,6 +24,15 @@ function Btn({ title, onClick, children, disabled }) {
   )
 }
 
+/** Asks for an address and links the selection to it; an empty answer removes the link. */
+export function askLink(editor, onError) {
+  const url = window.prompt('آدرس لینک (https://… یا /courses):', 'https://')
+  if (url === null) return
+  if (url.trim() === '') return editor.dispatchCommand(TOGGLE_LINK_COMMAND, null)
+  if (!safeHref(url)) return onError?.('آدرس لینک معتبر نیست')
+  editor.dispatchCommand(TOGGLE_LINK_COMMAND, url.trim())
+}
+
 export default function Toolbar({ onError }) {
   const [editor] = useLexicalComposerContext()
   const [busy, setBusy] = useState('')
@@ -39,13 +48,7 @@ export default function Toolbar({ onError }) {
   })
   const format = (f) => editor.dispatchCommand(FORMAT_TEXT_COMMAND, f)
 
-  const link = () => {
-    const url = window.prompt('آدرس لینک (https://… یا /courses):', 'https://')
-    if (url === null) return
-    if (url.trim() === '') return editor.dispatchCommand(TOGGLE_LINK_COMMAND, null)
-    if (!safeHref(url)) return onError?.('آدرس لینک معتبر نیست')
-    editor.dispatchCommand(TOGGLE_LINK_COMMAND, url.trim())
-  }
+  const link = () => askLink(editor, onError)
 
   async function run(label, fn) {
     setBusy(label)

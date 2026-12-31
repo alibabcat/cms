@@ -45,6 +45,14 @@ router.get('/admin/all', authRequired, allow('articles'), async (req, res) => {
   res.json(articles)
 })
 
+// One article for the editor at /admin/articles/<id>, drafts included.
+router.get('/admin/:id', authRequired, allow('articles'), async (req, res) => {
+  const id = Number(req.params.id)
+  const article = Number.isInteger(id) ? await prisma.article.findUnique({ where: { id } }) : null
+  if (!article) return res.status(404).json({ message: 'مقاله یافت نشد' })
+  res.json(article)
+})
+
 router.post('/', authRequired, allow('articles'), async (req, res) => {
   const { data, error } = cleanArticleInput(req.body)
   if (error) return res.status(400).json({ message: error })

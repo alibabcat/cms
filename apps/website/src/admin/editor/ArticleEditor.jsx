@@ -17,8 +17,13 @@ import { $generateNodesFromDOM } from '@lexical/html'
 import { safeHref } from '@/lib/lexical-render.mjs'
 import { ARTICLE_NODES } from './nodes.js'
 import Toolbar from './Toolbar.jsx'
+import FloatingToolbar from './FloatingToolbar.jsx'
+import MarkdownShortcuts from './MarkdownShortcuts.jsx'
 import { uploadAndInsertImage } from './media.js'
 import './editor.css'
+
+/** Words in a text, for the count in the editor's top bar. */
+export const countWords = (text) => (text.match(/[\p{L}\p{N}]+/gu) || []).length
 
 const theme = {
   paragraph: 'ae-p',
@@ -98,13 +103,27 @@ function EmitOnLoadPlugin({ onChange }) {
   return null
 }
 
+/** Reports the body's word count on load and after each edit. */
+function WordCountPlugin({ onWords }) {
+  const [editor] = useLexicalComposerContext()
+  useEffect(() => {
+    const report = (state) => state.read(() => onWords(countWords($getRoot().getTextContent())))
+    report(editor.getEditorState())
+    return editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves }) => {
+      if (dirtyElements.size || dirtyLeaves.size) report(editorState)
+    })
+  }, [editor, onWords])
+  return null
+}
+
 /**
  * The article body editor. `initialJson` is a saved Lexical state (or null for a new
  * article); `initialHtml` is used only when there is no state yet (an article from the
  * old HTML text box). `onChange` gets the state as JSON on every edit, and once on load
  * for an old HTML article, so saving it untouched still stores it in the new form.
+ * `onWords` gets the body's word count on load and on every edit.
  */
-export default function ArticleEditor({ initialJson, initialHtml, onChange, onError }) {
+export default function ArticleEditor({ initialJson, initialHtml, onChange, onError, onWords, placeholder }) {
   const initialConfig = {
     namespace: 'article',
     nodes: ARTICLE_NODES,
@@ -120,7 +139,7 @@ export default function ArticleEditor({ initialJson, initialHtml, onChange, onEr
         <div className="article-editor-body">
           <RichTextPlugin
             contentEditable={<ContentEditable className="article-editor-input" aria-label="متن مقاله" />}
-            placeholder={<div className="article-editor-placeholder">متن مقاله را اینجا بنویسید… (تصویر را می‌توانید بچسبانید یا بکشید)</div>}
+            placeholder={<div className="article-editor-placeholder">{placeholder || 'متن مقاله را اینجا بنویسید… (تصویر را می‌توانید بچسبانید یا بکشید)'}</div>}
             ErrorBoundary={LexicalErrorBoundary}
           />
         </div>
@@ -129,8 +148,11 @@ export default function ArticleEditor({ initialJson, initialHtml, onChange, onEr
         <LinkPlugin validateUrl={(url) => !!safeHref(url)} />
         <TablePlugin />
         <HorizontalRulePlugin />
+        <MarkdownShortcuts />
+        <FloatingToolbar onError={onError} />
         <ImagePastePlugin onError={onError} />
         {!initialJson && initialHtml && <EmitOnLoadPlugin onChange={onChange} />}
+        {onWords && <WordCountPlugin onWords={onWords} />}
         <OnChangePlugin ignoreSelectionChange onChange={(state) => onChange?.(state.toJSON())} />
       </div>
     </LexicalComposer>

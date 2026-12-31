@@ -99,3 +99,11 @@ test('bad content is refused with 400', async () => {
   const res = await call('/', { method: 'POST', body: { title: 'x', contentJson: '{oops' } })
   assert.equal(res.status, 400)
 })
+
+test('the editor loads one article by id, drafts included', async () => {
+  const draft = await call('/admin/2')
+  assert.equal(draft.status, 200)
+  assert.equal(draft.body.slug, 'two')
+  assert.equal((await call('/admin/42')).status, 404)
+  assert.equal((await call('/admin/nope')).status, 404)
+})
